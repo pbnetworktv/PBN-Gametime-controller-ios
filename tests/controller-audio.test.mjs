@@ -249,3 +249,23 @@ test("a timed-out web utterance is cancelled before the next message starts", as
   h.endSpeech();
   assert.equal(await second, true);
 });
+
+test('three announcement beeps finish before the next voice and cancellation stops remaining ticks', async () => {
+  const h = nativeHarness(), delays = [];
+  const audio = createControllerAudio({ native: h.native, setTimer: fn => { delays.push(fn); return delays.length; } });
+  const result = audio.say('Base', { beeps: 3 });
+  const next = audio.say('Point reversed', { interrupt: false });
+  await settle(); h.finish('voice'); await settle();
+  for (let i = 0; i < 3; i++) {
+    assert.equal(h.pending.get('voice').options.asset, 'audio/field-reference-beep.mp3');
+    h.finish('voice'); await settle();
+    if (i < 2) { delays.shift()(); await settle(); }
+  }
+  assert.equal(await result, true);
+  assert.equal(h.pending.get('voice').options.asset, VOICE_ASSETS['point reversed']);
+  h.finish('voice'); assert.equal(await next, true);
+  const cancelled = audio.say('Game stopped', { beeps: 3 });
+  await settle(); h.finish('voice'); await settle(); h.finish('voice'); await settle();
+  await audio.stopSpeech(); delays.shift()(); await settle();
+  assert.equal(await cancelled, false); assert.equal(h.pending.size, 0);
+});

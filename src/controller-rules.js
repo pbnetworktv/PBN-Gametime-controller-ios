@@ -11,7 +11,7 @@ export function raceToComplete(match, format, pointLimit, deckStyle) {
 export function applyMatchTerms(controller,terms){
  if(!terms)return controller;
  const next=structuredClone(controller),gameMs=terms.mode==='TIMED'?terms.matchMinutes*60000:43200000;
- next.gameMs=gameMs;next.breakMs=terms.breakSeconds*1000;next.breakDefaultMs=next.breakMs;next.timeoutsUsed={};
+ next.matchTerms=structuredClone(terms);next.gameMs=gameMs;next.breakMs=terms.breakSeconds*1000;next.breakDefaultMs=next.breakMs;next.timeoutsUsed={};
  if(next.activeMatch)next.activeMatch.gameMs=gameMs;if(next.inactiveMatch)next.inactiveMatch.gameMs=gameMs;
  return next;
 }

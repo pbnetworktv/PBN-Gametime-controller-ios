@@ -173,7 +173,15 @@ export function createControllerAudio({
       if (error) report(error);
       pump();
     };
-    try { Promise.resolve(announce(job.text)).then(() => finish(), finish); }
+    try { Promise.resolve(announce(job.text)).then(async () => {
+      for (let tick = 0; tick < job.beeps; tick += 1) {
+        if (active !== job || stopCount) return;
+        const asset = "audio/field-reference-beep.mp3";
+        await (native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 1800));
+        if (tick + 1 < job.beeps && active === job) await new Promise(resolve => setTimer(resolve, 100));
+      }
+      finish();
+    }, finish).catch(finish); }
     catch (error) { finish(error); }
   }
   function clearAnnouncements(allChannels = false) {
@@ -193,12 +201,12 @@ export function createControllerAudio({
     } catch (error) { report(error); done(); }
     return Promise.resolve();
   }
-  function say(text, { interrupt = true } = {}) {
+  function say(text, { interrupt = true, beeps = 0 } = {}) {
     const message = String(text || "").trim();
     if (!message) return Promise.resolve(false);
     return new Promise(resolve => {
       if (interrupt) clearAnnouncements();
-      queue.push({ text: message, resolve });
+      queue.push({ text: message, beeps: Math.min(3, Math.max(0, Math.floor(beeps))), resolve });
       pump();
     });
   }

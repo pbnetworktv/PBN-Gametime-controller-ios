@@ -72,18 +72,20 @@ export function renderControllerView(view) {
     ${inactiveMarkup(view.inactive)}
     <section class="arena-active" aria-label="${escape(active.label || "Game 1")}, active">
       <div class="arena-active-heading"><h2>${escape(active.label || "Game 1")}</h2><span>${view.settled ? "Final" : "Active"}</span></div>
-      <div class="arena-clock-stack">
+      <div class="arena-scoreboard${view.sideSwapFading ? " is-swapping" : ""}">${teamMarkup("left", active, view)}<div class="arena-clock-stack">
         <span class="arena-clock-label">Game time</span>
         <strong id="gameClock" class="arena-game-clock">${escape(active.gameClock)}</strong>
         <div class="arena-break-stack"><span>Break</span><button type="button" id="breakClock" class="arena-break-clock${view.breakWarning ? " warning" : ""}" data-action="set-break" aria-label="Set break clock, ${escape(active.breakClock)}"${disabled(breakEditable)}>${escape(active.breakClock)}</button></div>
         <p class="arena-clock-status" role="status">${escape(active.status || "Clock stopped")}</p>
       </div>
+      ${teamMarkup("right", active, view)}</div>
       <div class="arena-clock-controls">
         <button type="button" class="arena-button arena-clock-button" data-action="base"${disabled(view.baseEnabled && !view.settled)}>Base</button>
         <button type="button" class="arena-button arena-clock-button" data-action="pause"${disabled(view.pauseEnabled && !view.settled)}>${icon(view.paused ? "play" : "pause")}<span>${view.paused ? "Resume" : "Pause"}</span></button>
       </div>
+      ${view.hasTimeouts ? `<button type="button" class="arena-button arena-timeout" data-action="team-timeouts"${disabled(view.timeoutEnabled && !view.settled)}>Team timeout</button>` : ""}
       <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled)}>${label}</button>`).join("")}</div></div>
-      <div class="arena-teams${view.sideSwapFading ? " is-swapping" : ""}">${teamMarkup("left", active, view)}${teamMarkup("right", active, view)}</div>
+
       ${view.completionMarkup ? `<section class="arena-completion" aria-label="Match result">${view.completionMarkup}</section>` : ""}
       <button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>${escape(view.startBreakLabel || "Start break")}</span></button>
     </section>
