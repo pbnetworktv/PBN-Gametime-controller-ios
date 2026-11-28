@@ -9,8 +9,42 @@ export function mountNdaGate(root, {request,onAccepted,onDeclined,guardianToken=
  function legal(documentText){const article=el('article','',{className:'pbn-nda-document',tabIndex:0});article.setAttribute('aria-label','Complete non-disclosure agreement');for(const line of documentText.split('\n')){if(!line.trim())continue;const heading=/^(#{1,3})\s+/.exec(line);const n=el(heading?'h3':'p',line.replace(/^#{1,3}\s+/,'').replaceAll('**',''));article.append(n);}return article;}
  function render(){
   if(!alive)return;root.replaceChildren();root.className='pbn-nda';
-  const style=el('style',`.pbn-nda{position:relative;min-height:100%;box-sizing:border-box;background:#080a12;color:#f4f3f8;font:16px/1.5 system-ui,sans-serif;padding:max(24px,env(safe-area-inset-top)) 18px max(32px,env(safe-area-inset-bottom));overflow:auto;isolation:isolate}.pbn-nda *{box-sizing:border-box}.pbn-nda section{max-width:780px;margin:auto}.pbn-nda h1{font-size:clamp(36px,8vw,56px);font-weight:900;line-height:1.02;letter-spacing:-.03em;color:#fff;margin:12px 0 20px}.pbn-nda .legal-warning{font-size:18px;font-weight:700;line-height:1.5;color:#fff}.pbn-nda h2{font-size:21px}.pbn-nda .eyebrow{color:#d7b8ff;letter-spacing:2px;font-size:12px;font-weight:800}.pbn-nda p{margin:12px 0}.pbn-nda .muted{color:#bfc0cc}.pbn-nda article{max-height:44vh;min-height:180px;overflow:auto;background:#131623;border:1px solid #454052;border-radius:12px;padding:20px;margin:20px 0;white-space:normal;overscroll-behavior:contain}.pbn-nda article h3{font-size:17px;margin:20px 0 8px}.pbn-nda article p{font-size:14px;line-height:1.6}.pbn-nda label{display:block;margin:15px 0}.pbn-nda input:not([type=checkbox]){display:block;width:100%;padding:13px;margin-top:6px;color:white;background:#151827;border:1px solid #666079;border-radius:8px;font:inherit}.pbn-nda input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin:0 10px 3px 0;accent-color:#c194ff}.pbn-nda button,.pbn-nda a{font:inherit}.pbn-nda button{cursor:pointer;border:1px solid #9c70ce;border-radius:9px;padding:13px 17px;margin:6px 10px 6px 0;color:#fff;background:#312044;min-height:46px}.pbn-nda button[type=submit]{background:#d4b0ff;color:#160b25;font-weight:800}.pbn-nda button:disabled{opacity:.5;cursor:wait}.pbn-nda :focus-visible{outline:3px solid #e4c9ff;outline-offset:3px}.pbn-nda .notice{padding:12px;border-left:3px solid #c296ff;background:#21172f}.pbn-nda .error{color:#ffc2c2}.pbn-nda .receipt{overflow-wrap:anywhere}.pbn-nda a{color:#ddc4ff}`);
-  root.append(style);const section=el('section');root.append(section);section.append(el('p','IMPORTANT LEGAL DOCUMENT',{className:'eyebrow'}),el('h1',status?.receipt?'YOUR SIGNED NDA':'THIS IS AN NDA'));
+  const style=el('style',`@font-face{font-family:"PBN NDA Display";src:url('/nda-brand/display.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
+@font-face{font-family:"PBN NDA Body";src:url('/nda-brand/body.ttf') format('truetype');font-style:normal;font-weight:400 700;font-display:swap}
+.pbn-nda{position:relative;min-height:100%;box-sizing:border-box;background:radial-gradient(ellipse at 50% 0,rgba(38,120,255,.12),transparent 50%),#091522;color:#e9f2ff;font-family:var(--font-body,"PBN NDA Body"),system-ui,sans-serif;font-size:16px;line-height:1.5;padding:max(24px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));overflow:auto;isolation:isolate;color-scheme:dark}
+.pbn-nda *{box-sizing:border-box}
+.pbn-nda section{max-width:780px;margin:auto}
+.pbn-nda .pbn-nda-brand{padding:0 0 20px;margin:0 0 24px;border-bottom:1px solid rgba(119,244,226,.22)}
+.pbn-nda .pbn-nda-brand img{display:block;width:240px;height:89px;max-width:100%;object-fit:cover;object-position:center}
+.pbn-nda h1,.pbn-nda h2,.pbn-nda article h3{font-family:var(--font-display,"PBN NDA Display"),"Arial Narrow",sans-serif}
+.pbn-nda h1{font-size:clamp(44px,10vw,64px);font-weight:900;line-height:1;letter-spacing:.02em;color:#fff;margin:12px 0 20px}
+.pbn-nda .legal-warning{font-size:18px;font-weight:700;line-height:1.5;color:#e9f2ff}
+.pbn-nda h2{font-size:26px;font-weight:700;letter-spacing:.02em}
+.pbn-nda .eyebrow{color:#59d8ff;letter-spacing:.14em;font-size:12px;font-weight:700}
+.pbn-nda p{margin:12px 0}
+.pbn-nda .muted{color:#a9bfd8}
+.pbn-nda article{max-height:44vh;max-height:44dvh;min-height:200px;overflow:auto;background:linear-gradient(160deg,rgba(21,40,60,.96),rgba(13,27,42,.96));border:1px solid rgba(119,244,226,.22);border-radius:16px;padding:20px;margin:22px 0;white-space:normal;overscroll-behavior:contain;scrollbar-color:#476d85 #0c1c2d}
+.pbn-nda article h3{font-size:22px;font-weight:700;line-height:1.2;letter-spacing:.02em;margin:20px 0 8px}
+.pbn-nda article p{font-size:16px;line-height:1.65}
+.pbn-nda label{display:block;margin:15px 0}
+.pbn-nda input:not([type=checkbox]){display:block;width:100%;padding:14px;margin-top:7px;color:#e9f2ff;background:#07121c;border:1px solid rgba(255,255,255,.25);border-radius:12px;font:inherit}
+.pbn-nda input[type=checkbox]{width:20px;height:20px;vertical-align:middle;margin:0 10px 3px 0;accent-color:#1de2d2}
+.pbn-nda button,.pbn-nda a{font:inherit}
+.pbn-nda button{cursor:pointer;border:1px solid rgba(89,216,255,.32);border-radius:12px;padding:13px 17px;margin:6px 10px 6px 0;color:#e9f2ff;background:rgba(12,28,45,.62);min-height:46px;font-weight:700;transition:border-color 140ms ease,background-color 140ms ease}
+.pbn-nda button:hover{border-color:rgba(89,216,255,.58);background:rgba(16,42,64,.8)}
+.pbn-nda button[type=submit]{border-color:transparent;background:linear-gradient(120deg,#2678ff,#1de2d2);color:#001722;font-weight:900}
+.pbn-nda button[type=submit]:hover{box-shadow:0 8px 24px rgba(27,174,255,.2)}
+.pbn-nda button:disabled{opacity:.5;cursor:wait}
+.pbn-nda :focus-visible{outline:3px solid #59d8ff;outline-offset:3px}
+.pbn-nda .notice{padding:14px;border-left:3px solid #59d8ff;background:rgba(37,81,130,.22);color:#d8f8ff}
+.pbn-nda .error{color:#ffb9c0}
+.pbn-nda .receipt{overflow-wrap:anywhere}
+.pbn-nda a{color:#59d8ff;text-decoration:underline;text-underline-offset:3px}
+@media(max-width:480px){.pbn-nda .pbn-nda-brand img{width:210px;height:78px}.pbn-nda article{padding:16px}}`);
+  root.append(style);const section=el('section');root.append(section);
+  const brand=el('header',null,{className:'pbn-nda-brand'});
+  brand.append(el('img',null,{src:'/nda-brand/game-time-logo.png',alt:'PBN Game Time',width:1080,height:1023,decoding:'async'}));
+  section.append(brand);section.append(el('p','IMPORTANT LEGAL DOCUMENT',{className:'eyebrow'}),el('h1',status?.receipt?'YOUR SIGNED NDA':'THIS IS AN NDA'));
   const alert=el('p',message,{className:'error',role:'alert'});section.append(alert);
   if(!status){section.append(el('p',busy?'Loading your agreement…':'We need a connection to verify your agreement.'),button('Try again',load));if(onDeclined)section.append(button('Sign out',onDeclined));return;}
   const receipt=status.receipt;
