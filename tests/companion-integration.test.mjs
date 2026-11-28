@@ -209,6 +209,7 @@ test('commissioner imports a private tournament without publishing it', async t 
 test('public listing is explicit and registered teams are reviewed before changing the draw',async t=>{
  let published=0;
  const harness=await controllerHarness(request=>{
+  if(request.path.endsWith('/events/shared-test/details'))return response({websiteUrl:'https://example.com/',paypalUrl:'',layouts:[]});
   if(request.path.endsWith('/events/shared-test/publish')){published++;return response({fieldId:'test-field'});}
   if(request.path.endsWith('/community-events/shared-test/registrations'))return response({entries:[{kind:'TEAM',name:'Charlie'},{kind:'TEAM',name:'Delta'},{kind:'TEAM',name:'Echo'}]});
  });t.after(harness.close);
@@ -236,4 +237,22 @@ test('saved Controller accounts cannot load matches or resume a deep link before
  assert.ok(!h.window.document.querySelector('[data-action="start-game"]'));
  const buttons=[...h.window.document.querySelectorAll('button')];buttons.find(b=>b.textContent==='Decline & sign out').click();await settle();
  assert.match(h.window.document.body.textContent,/SIGN IN TO YOUR ACCOUNT/);
+});
+
+test('registration-first tournament retains timing rules and initializes a match from them', async t => {
+ const h=await controllerHarness();t.after(h.close);const d=h.window.document;
+ h.api.route('command-home');d.querySelector('[data-action="open-new-event"]').click();
+ for(const [id,value] of Object.entries({newEventName:'Registration Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventMatchMinutes:'12',newEventBreakSeconds:'90',newEventBetweenMatchesSeconds:'240',newEventTimeoutSeconds:'45',newEventTimeoutsPerTeam:'2'}))d.getElementById(id).value=value;
+ const venue=d.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
+ d.querySelector('[data-action="create-local-event"]').click();await settle();
+ const s=h.api.state;assert.equal(s.teams.length,0);assert.equal(s.schedule.length,0);assert.equal(s.event.matchTerms.matchMinutes,12);assert.equal(s.scheduleDraft.matchMinutes,16);
+ assert.ok(d.querySelector('[data-route="publishing"]'));assert.equal(d.querySelector('[data-action="run-event"]').disabled,true);
+ h.api.route('teams');d.querySelector('[data-action="edit-tournament-draw"]').click();d.querySelector('#drawTeams').value='Alpha\nBravo';d.querySelector('[data-action="save-tournament-draw"]').click();await settle();
+ h.api.route('event-dashboard');d.querySelector('[data-action="run-event"]').click();await settle();
+ assert.equal(s.controller.gameMs,720000);assert.equal(s.controller.breakDefaultMs,90000);
+ const board=d.querySelector('.arena-scoreboard');assert.ok(board);assert.equal(board.children[0].classList.contains('arena-team-left'),true);assert.equal(board.children[2].classList.contains('arena-team-right'),true);
+ d.querySelector('[data-action="team-timeouts"]').click();d.querySelector('[data-action="team-timeout"][data-side="left"]').click();await settle();assert.equal(s.controller.breakMs,135000);
+ h.api.route('event-settings');d.querySelector('#eventMatchMinutes').value='9';d.querySelector('#eventSettingsForm').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));await settle();
+ assert.equal(s.event.matchTerms.matchMinutes,9);assert.equal(s.controller.matchTerms.matchMinutes,12);assert.equal(s.controller.gameMs,720000);
+ assert.deepEqual(h.errors,[]);
 });

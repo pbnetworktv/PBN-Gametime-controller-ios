@@ -332,3 +332,17 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 .setup-settings>summary{cursor:pointer;font-weight:700;color:#efd6a3;line-height:1.5}
 .setup-settings[open]>summary{margin-bottom:12px}
 .setup-settings>summary:focus-visible{outline:2px solid #efd6a3;outline-offset:4px}
+
+/* Keep the active teams alongside their game and break clocks. */
+.arena-scoreboard { display:grid; grid-template-columns:minmax(0,1fr) minmax(110px,1.25fr) minmax(0,1fr); gap:10px; align-items:center; flex:1 1 auto; }
+.arena-scoreboard .arena-clock-stack { min-width:0; min-height:140px; }
+.arena-scoreboard .arena-game-clock { font-size:clamp(38px,10vw,68px); }
+.arena-scoreboard .arena-team-name { font-size:clamp(13px,3.4vw,20px); min-height:2.3em; }
+.arena-scoreboard .arena-score-controls { gap:5px; }
+.arena-scoreboard .arena-score-button { min-height:44px; font-size:26px; }
+.arena-scoreboard.is-swapping .arena-team { opacity:0; }
+.arena-scoreboard .arena-team { transition:opacity 220ms; }
+.arena-timeout { min-height:44px; }
+.publication-layouts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.publication-layouts img { width:100%; aspect-ratio:4/3; object-fit:contain; border-radius:10px; }
+@media (prefers-reduced-motion:reduce) { .arena-scoreboard.is-swapping .arena-team { opacity:1; } }

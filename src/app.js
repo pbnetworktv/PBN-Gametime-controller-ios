@@ -437,7 +437,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return SCORING_PRESETS.find(([preset]) => preset.toLowerCase() === format.toLowerCase())?.[0] || format;
   }
   function eventSettingsLocked(event) {
-    return Boolean(event.coinChallenge || event.matchTerms);
+    return Boolean(event.coinChallenge || event.matchTerms && event.eventType !== "Paintball tournament");
   }
   async function readSecureSession() {
     if (volatileSession) return volatileSession;
@@ -1119,7 +1119,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const steps = eventSetupSteps();
     const complete = steps.filter((step) => step.done).length;
     const nextStep = steps.find((step) => !step.done) || steps[steps.length - 1];
-    page(`${topbar("Event Command", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.status)} · ${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p>${eventCodeControl() || `<small>Event ID: ${escapeHtml(state.event.id)}</small>`}</div><button class="run-event" data-action="run-event" ${next ? "" : "disabled"}>▶ RUN EVENT</button></section>
+    page(`${topbar("Event Command", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.status)} · ${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p>${eventCodeControl() || `<small>Private draft · saved on this device</small>`}</div><button class="run-event" data-action="run-event" ${next ? "" : "disabled"}>▶ RUN EVENT</button>${state.event.eventType === "Paintball tournament" ? `<button class="primary wide" data-route="publishing">${state.event.publishedToGameTime ? "MANAGE GAMETIME LISTING" : "PUBLISH TO GAMETIME"}</button>` : ""}</section>
     <div class="section-title"><h2>Up next</h2>${next ? `<span class="status">${escapeHtml(next.time)}</span>` : ""}</div>${next ? `<button class="next-match" data-action="run-event"><div><strong>${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</strong><small>${escapeHtml(next.field)} · ${escapeHtml(next.status)}</small></div><span>OPEN CONTROLLER ›</span></button>` : `<div class="card empty">No matches are assigned to this event yet. Add teams, then build the event schedule.</div>`}
     <div class="readiness-head"><div><span class="eyebrow">EVENT READINESS</span><h2>${complete} of ${steps.length} complete</h2></div><strong>${Math.round(complete / steps.length * 100)}%</strong></div><div class="readiness-bar"><span style="width:${complete / steps.length * 100}%"></span></div>
     <section class="setup-path">${steps.map((step, index) => `<button class="setup-step ${step.done ? "done" : index === steps.indexOf(nextStep) ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "✓" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>›</b></button>`).join("")}</section>
@@ -1134,7 +1134,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       { title: "Build schedule", detail: state.scheduleDraft.generated ? `${state.schedule.length} matches generated` : "Generate and review match times", route: state.scheduleDraft.generated ? "master-schedule" : "schedule-builder", done: state.scheduleDraft.generated },
       { title: "Fields & pits", detail: `${state.fields.length} fields configured`, route: "fields", done: state.fields.length >= 1 },
       { title: "Staff & broadcast", detail: state.staff.length > 0 && assignedStaff === state.staff.length ? "All roles assigned" : state.staff.length ? `${state.staff.length - assignedStaff} roles need attention` : "No staff assigned", route: "staff", done: state.staff.length > 0 && assignedStaff === state.staff.length },
-      { title: "GameTime connection", detail: state.event.source === "PBN" ? "Event code and shared score are ready" : "Optional: publish for signups, or keep this tournament private", route: "publishing", done: state.event.source === "PBN" }
+      { title: "GameTime listing", detail: state.event.publishedToGameTime ? "Published for signups and the map" : "Publish for registration, or keep the event private", route: "publishing", done: Boolean(state.event.publishedToGameTime) }
     ];
   }
   function menu(target, count, title, text) {
@@ -1147,6 +1147,18 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function selectField(id, label, options, value) {
     return `<div class="field"><label for="${id}">${label}</label><select id="${id}" name="${id}">${optionMarkup(options, value)}</select></div>`;
+  }
+  function tournamentTimingFields(prefix, terms = {}) {
+    return `<div class="field setup-full"><h3>Match rules</h3><p class="muted">The Controller uses these clocks. Schedule slots reserve playing time plus turnaround; stopped-clock games may finish later.</p></div>${[
+      ["MatchMinutes", "Match clock (minutes)", 1, 180, terms.matchMinutes ?? 10],
+      ["BreakSeconds", "Between-point break (seconds)", 10, 1800, terms.breakSeconds ?? 120],
+      ["BetweenMatchesSeconds", "Between-match break (seconds)", 0, 3600, terms.betweenMatchesSeconds ?? 300],
+      ["TimeoutSeconds", "Team timeout (seconds)", 10, 600, terms.timeoutSeconds ?? 60],
+      ["TimeoutsPerTeam", "Timeouts per team per match", 0, 5, terms.timeoutsPerTeam ?? 1]
+    ].map(([key,label,min,max,value]) => `<div class="field"><label for="${prefix+key}">${label}</label><input type="number" id="${prefix+key}" name="${prefix+key}" min="${min}" max="${max}" step="1" value="${value}" required></div>`).join("")}`;
+  }
+  function readTournamentTiming(prefix) {
+    return {mode:"TIMED",matchMinutes:Number($("#"+prefix+"MatchMinutes").value),breakSeconds:Number($("#"+prefix+"BreakSeconds").value),betweenMatchesSeconds:Number($("#"+prefix+"BetweenMatchesSeconds").value),timeoutSeconds:Number($("#"+prefix+"TimeoutSeconds").value),timeoutsPerTeam:Number($("#"+prefix+"TimeoutsPerTeam").value)};
   }
   function numberOptions(min, max, label) {
     return Array.from({ length: max - min + 1 }, (_, index) => {
@@ -1245,6 +1257,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         <div class="field" hidden><label for="customVenue">Venue name</label><input id="customVenue" name="customVenue" maxlength="160" disabled></div>
         ${selectField("eventFormat", "Scoring preset", [["", "Choose a preset"], ...presets], format)}
         ${selectField("eventPointLimit", "Race-to points", numberOptions(1, 7, (n) => `${n} ${n === 1 ? "point" : "points"}`), pointLimit)}
+        ${event.eventType === "Paintball tournament" ? tournamentTimingFields("event", event.matchTerms || {}) : ""}
       </fieldset>
       ${locked ? "" : `<button class="primary wide form-save" type="submit">SAVE CHANGES</button>`}
     </form>`, "settings");
@@ -1265,7 +1278,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!name || !venue || !format) return toast("Enter a name and choose a venue and scoring preset.");
     const startTime = eventDates(state.event).startTime;
     const pointLimit = format === "Race-to" ? data.get("eventPointLimit") : "";
-    const settings = { name, startDate, endDate, startTime, venue, format, pointLimit };
+    const settings = { name, startDate, endDate, startTime, venue, format, pointLimit, ...(state.event.eventType === "Paintball tournament" ? { matchTerms: readTournamentTiming("event") } : {}) };
+    if (settings.matchTerms) state.scheduleDraft.matchMinutes = Math.ceil(settings.matchTerms.matchMinutes + settings.matchTerms.betweenMatchesSeconds / 60);
     settings.fieldId = venueDirectory.find(field => field.name === venue)?.id || null;
     Object.assign(state.event, settings, { date: remoteEventDateLabel(settings) });
     if (state.event.source === "PBN") state.event.controllerSettings = { ...settings, updatedAt: now() };
@@ -1341,7 +1355,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     saveScheduleStep(form);
     const draft = state.scheduleDraft;
     if (draft.step === 4) {
-      if (state.event.matchTerms || state.event.coinChallenge) return toast("Agreed scrimmage and challenge schedules are managed in GameTime.");
+      if (eventSettingsLocked(state.event)) return toast("Agreed scrimmage and challenge schedules are managed in GameTime.");
       if (state.session?.active || Object.keys(completedMatches(state.controller)).length) return toast("Finish or clear the active tournament before rebuilding its schedule.");
       const fields = Array.from({length:draft.fields},(_,i)=>state.fields[i] || {id:`${state.event.id}-field-${i+1}`,name:`Field ${i+1}`,pitLeft:"Pit 1",pitRight:"Pit 2"});
       let schedule;
@@ -1447,6 +1461,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       settled: locked,
       eventCode: state.event?.eventCode || null,
       syncMarkup: connectionStatusButton(),
+      timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && Boolean((c.matchTerms || state.event.matchTerms)?.timeoutsPerTeam),
+      hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
       hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms),
       completionMarkup: c.phase === "MATCH_COMPLETE" ? controllerCompletionPanel() : ""
     };
@@ -1465,7 +1481,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function showControllerTools() {
     const c = state.controller;
-    const terms = state.event?.matchTerms;
+    const terms = state.controller?.matchTerms || state.event?.matchTerms;
     const betweenPoints = ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase);
     const timeouts = terms ? '<section class="controller-card"><h3>Team timeouts</h3><div class="button-row">' + ["left", "right"].map((side) => {
       const id = side === "left" ? c.activeMatch.leftPhysicalTeamId : c.activeMatch.rightPhysicalTeamId;
@@ -1473,7 +1489,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const remaining = Math.max(0, terms.timeoutsPerTeam - (c.timeoutsUsed?.[id] || 0));
       return '<button type="button" class="secondary" data-action="team-timeout" data-side="' + side + '"' + (!betweenPoints || !remaining || controllerEditingLocked() ? " disabled" : "") + ">" + escapeHtml(name) + " · " + remaining + " left</button>";
     }).join("") + "</div></section>" : "";
-    const rules = terms ? '<section class="controller-card"><h3>Agreed match rules</h3><p>Revision ' + escapeHtml(state.event.agreementRevision) + "</p><p>" + escapeHtml(terms.equipment) + " · " + escapeHtml(terms.fieldType) + " · " + terms.breakSeconds + "s breaks</p><p>" + escapeHtml(terms.penaltyRules) + "</p></section>" : "";
+    const rules = terms ? `<section class="controller-card"><h3>Match rules</h3><p>${terms.mode === 'TIMED' ? `${escapeHtml(terms.matchMinutes)} minute match clock` : `Race to ${escapeHtml(terms.raceTo)}`} · ${escapeHtml(terms.breakSeconds)}s between points</p><p>${escapeHtml(terms.timeoutsPerTeam)} timeout(s) per team · ${escapeHtml(terms.timeoutSeconds)}s each</p>${terms.betweenMatchesSeconds != null ? `<p>${escapeHtml(terms.betweenMatchesSeconds)}s between matches</p>` : ''}${terms.equipment ? `<p>${escapeHtml(terms.equipment)} · ${escapeHtml(terms.fieldType)}</p>` : ''}${terms.penaltyRules ? `<p>${escapeHtml(terms.penaltyRules)}</p>` : ''}</section>` : "";
     const upcoming = state.schedule.filter((match) => match.id !== c.activeMatch.id && !completedMatches(c)[match.id]).slice(0, 5);
     const schedule = upcoming.length ? '<section class="controller-card"><h3>Next up</h3>' + upcoming.map((match) => '<div class="list-row"><div><strong>' + escapeHtml(match.left) + " vs " + escapeHtml(match.right) + "</strong><small>" + escapeHtml(match.time) + " · " + escapeHtml(match.field) + "</small></div></div>").join("") + "</section>" : "";
     modalBody.innerHTML = "<h2>Event tools</h2>" + eventCodeControl() + timeouts + rules + schedule + '<div class="button-row"><button type="button" class="secondary" data-route="event-dashboard">Event setup</button><button type="button" class="secondary" data-route="master-schedule">Full schedule</button><button type="button" class="secondary" data-route="standings">Standings</button></div>';
@@ -1488,10 +1504,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     page(`${topbar("Playoffs")}<section class="card"><span class="eyebrow">PROJECTED · NOT OFFICIAL</span>${bracket}</section>`, "event-dashboard");
   }
   function renderTeams() {
-    const tournament=state.event.eventType!=="Paintball scrimmage" && !state.event.coinChallenge && !state.event.matchTerms;
+    const tournament=state.event.eventType!=="Paintball scrimmage" && !state.event.coinChallenge && !eventSettingsLocked(state.event);
     page(`${topbar("Teams")}<div class="list">${state.teams.map((team,index)=>`<div class="list-row"><strong>${index+1}</strong><div><strong>${escapeHtml(team)}</strong></div></div>`).join("")}</div>${tournament ? '<button class="primary wide" data-action="edit-tournament-draw">EDIT TEAMS & MATCH DRAW</button>' : '<p class="form-note">Teams and rules are agreed in GameTime.</p>'}`, "event-dashboard");
   }
-  function tournamentDrawLocked() { return state.session?.active || Object.keys(completedMatches(state.controller)).length || state.event.matchTerms || state.event.coinChallenge || state.event.eventType==="Paintball scrimmage"; }
+  function tournamentDrawLocked() { return state.session?.active || Object.keys(completedMatches(state.controller)).length || eventSettingsLocked(state.event) || state.event.coinChallenge || state.event.eventType==="Paintball scrimmage"; }
   function showTournamentDraw() {
     if(tournamentDrawLocked())return toast("The draw is locked after play starts. Agreed scrimmage and challenge rules are managed in GameTime.");
     modalBody.innerHTML=`<h2>Teams & match draw</h2><p>Review the list before rebuilding. Existing match scores must not be in progress.</p><div class="field"><label for="drawTeams">One team per line</label><textarea id="drawTeams" rows="8" maxlength="5184" required>${escapeHtml(state.teams.join("\n"))}</textarea></div>${selectField("drawFormat","Draw",[["ROUND_ROBIN","Round robin"],["OPENING_ROUND","Opening bracket pairs — list in match order"]],state.event.draw || "ROUND_ROBIN")}${state.event.source==="PBN"?'<button type="button" class="secondary wide" data-action="load-registered-teams">LOAD REGISTERED TEAMS FROM GAMETIME</button>':''}<p id="drawStatus" role="status"></p><button class="primary wide" type="button" data-action="save-tournament-draw">BUILD MATCH DRAW</button>`;
@@ -1534,8 +1550,65 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     page(`${topbar("Activity Log")}<section class="card"><span class="eyebrow">APPEND-ONLY LOCAL AUDIT</span><div class="list">${log.length ? log.slice().reverse().map((a) => `<div class="list-row"><div><strong>${a.type.replaceAll("_", " ")}</strong><small>${new Date(a.at).toLocaleString()}</small></div><span class="status">${a.syncStatus}</span></div>`).join("") : `<div class="empty">Actions will appear here immediately, even offline.</div>`}</div></section>`, "event-dashboard");
   }
   function renderPublishing() {
-    const tournament=state.event.eventType!=="Paintball scrimmage" && !state.event.coinChallenge;
-    page(`${topbar("GameTime connection")}<section class="card"><h2>${escapeHtml(state.event.name)}</h2><p>${state.event.publishedToGameTime ? "Published in GameTime. Players and teams can sign up from the event page." : "This tournament is private. Publishing makes it visible in PBN Events and next to its venue on the map."}</p>${state.event.source === "PBN" ? `${eventCodeControl()}${connectionStatusButton()}<button class="secondary wide" data-route="staff">EVENT STAFF</button>` : '<p>Your teams, rules and schedule are saved on this device. You can run the tournament without publishing.</p>'}${state.authMode === "member" && tournament ? `<button class="primary wide" data-action="publish-public-event"${publishingListing ? " disabled" : ""}>${publishingListing ? "PUBLISHING…" : state.event.publishedToGameTime ? "REFRESH PUBLIC LISTING" : "PUBLISH TO GAMETIME"}</button>${state.event.source !== "PBN" ? '<button class="secondary wide" data-action="publish-event">SAVE A PRIVATE SHARED COPY</button>' : ""}` : ""}</section>`, "event-dashboard");
+    const tournament=state.event.eventType === "Paintball tournament";
+    const details=state.event.publication || {};
+    page(`${topbar("Publish to GameTime")}<section class="card"><h2>${escapeHtml(state.event.name)}</h2><p>${state.event.publishedToGameTime ? "Published in GameTime. Players and teams can register on the event page." : "Publishing opens registration and adds this event to PBN Events and its venue on the map. You can publish before teams or a schedule are ready."}</p>
+      ${!state.event.fieldId ? '<p class="form-note">Choose a registered venue in Event Settings to appear on the map.</p><button class="secondary wide" data-route="event-settings">CHOOSE VENUE</button>' : ''}
+      ${state.authMode !== "member" ? '<p class="form-note">Sign in with your PBN account to publish and upload layouts. Your private draft stays saved on this device.</p><button class="primary wide" data-route="settings">ACCOUNT SETTINGS</button>' : ''}
+      ${tournament ? `<form id="publicationForm"><div class="field"><label for="eventWebsite">Event website (optional)</label><input id="eventWebsite" type="url" maxlength="2000" placeholder="https://" value="${escapeHtml(details.websiteUrl || '')}"></div><div class="field"><label for="eventPaypal">PayPal payment link (optional)</label><input id="eventPaypal" type="url" maxlength="2000" placeholder="https://paypal.me/…" value="${escapeHtml(details.paypalUrl || '')}"></div><p class="muted">Registration is saved in GameTime. Payments open your PayPal link; payment confirmation is handled by the organizer.</p></form>
+      <h3>Field layouts</h3><p class="muted">Upload up to eight images. Players can open each layout from the GameTime event page.</p>${(details.layouts || []).map(layout => `<div class="list-row"><span>${escapeHtml(layout.name)}</span><button type="button" class="secondary" data-action="remove-event-layout" data-layout="${escapeHtml(layout.id)}"${publishingListing ? ' disabled' : ''}>Remove</button></div>`).join('')}
+      <div class="field"><label for="eventLayouts">Add layout images</label><input id="eventLayouts" type="file" accept="image/jpeg,image/png,image/webp" multiple${publishingListing ? ' disabled' : ''}></div>
+      ${state.authMode === "member" ? `<button type="button" class="secondary wide" data-action="save-event-details"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : 'SAVE DETAILS & UPLOAD LAYOUTS'}</button><p class="muted">Saving uploads connects a private shared draft. Use Publish when it is ready for players.</p><button class="primary wide" data-action="publish-public-event"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : state.event.publishedToGameTime ? 'UPDATE PUBLIC LISTING' : 'PUBLISH TO GAMETIME'}</button>` : ''}` : ''}
+      ${state.event.publishedToGameTime ? `<a class="companion-return" href="https://www.pbnetwork.tv/game-time/app/events/community/${encodeURIComponent(state.activeEventId)}">OPEN EVENT IN GAMETIME</a>` : ''}
+      ${state.event.source === "PBN" ? `${eventCodeControl()}<button class="secondary wide" data-route="staff">EVENT STAFF</button>` : ''}</section>`, "event-dashboard");
+  }
+  async function layoutImage(file) {
+    if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 12000000) throw Error('Choose a JPEG, PNG or WebP under 12 MB.');
+    const url=URL.createObjectURL(file);
+    try {
+      const image=new Image(); image.src=url; await image.decode();
+      if (image.naturalWidth*image.naturalHeight > 24000000) throw Error('Choose a layout image under 24 megapixels.');
+      const scale=Math.min(1,1600/image.naturalWidth,1600/image.naturalHeight), canvas=document.createElement('canvas');
+      canvas.width=Math.max(1,Math.round(image.naturalWidth*scale));canvas.height=Math.max(1,Math.round(image.naturalHeight*scale));
+      const context=canvas.getContext('2d');context.fillStyle='#fff';context.fillRect(0,0,canvas.width,canvas.height);context.drawImage(image,0,0,canvas.width,canvas.height);
+      return canvas.toDataURL('image/jpeg',.78);
+    } finally { URL.revokeObjectURL(url); }
+  }
+  async function savePublication(publish = false, removeLayoutId) {
+    if (publishingListing || state.authMode !== 'member') return;
+    const form=$('#publicationForm');if (!form?.reportValidity()) return;
+    if (publish && !state.event.fieldId) return toast('Choose a registered venue in Event Settings before publishing.');
+    const input={websiteUrl:$('#eventWebsite').value.trim(),paypalUrl:$('#eventPaypal').value.trim(), ...(removeLayoutId ? {removeLayoutId} : {})};
+    const files=Array.from($('#eventLayouts')?.files || []);
+    if (files.length+(state.event.publication?.layouts?.length || 0)>8) return toast('An event can have up to eight layout images.');
+    const generation=accountGeneration, originalId=state.activeEventId;
+    publishingListing=true;
+    try {
+      // Validate image files before connecting the draft. Keep large image bytes outside snapshots.
+      const images=[];for (const file of files) images.push({name:file.name.slice(0,120),image:await layoutImage(file)});
+      if(generation!==accountGeneration || state.activeEventId!==originalId)return;
+      const id=state.event.source === 'PBN' ? originalId : await publishCurrentEvent();
+      if(!id || generation!==accountGeneration || state.activeEventId!==id)return;
+      const session=await readSecureSession();if(!hasMemberSession(session) || generation!==accountGeneration)return;
+      let details=await authRequest('/api/game-time/player/events/'+encodeURIComponent(id)+'/details',{method:'POST',body:JSON.stringify(input)},session.token);
+      for (const image of images) {
+        if(generation!==accountGeneration || state.activeEventId!==id)return;
+        details=await authRequest('/api/game-time/player/events/'+encodeURIComponent(id)+'/layouts',{method:'POST',body:JSON.stringify(image)},session.token);
+      }
+      if(generation!==accountGeneration || state.activeEventId!==id)return;
+      state.event.publication={websiteUrl:details.websiteUrl,paypalUrl:details.paypalUrl,layouts:details.layouts.map(({id,name})=>({id,name}))};
+      save();
+      if(publish) {
+        await flushControllerSync();
+        if(generation!==accountGeneration || state.activeEventId!==id)return;
+        if(state.sync.pending || state.sync.error || state.sync.conflict)throw Error('Save the latest event settings to GameTime before publishing. Check the connection and retry.');
+        await authRequest('/api/game-time/player/events/'+encodeURIComponent(id)+'/publish',{method:'POST',body:'{}'},session.token);
+        if(generation!==accountGeneration || state.activeEventId!==id)return;
+        state.event.publishedToGameTime=true;logAction('EVENT_PUBLISHED_TO_GAMETIME');
+      }
+      toast(publish ? 'Published. Players can find and register for this event in GameTime.' : 'Event details and layouts saved.');
+    } catch(error) {if(generation===accountGeneration)toast(error.message || 'Could not save. Your private event is still saved.');}
+    finally {if(generation===accountGeneration){publishingListing=false;save();render();}}
   }
   function renderSettings() {
     page(`${topbar("Settings", "command-home")}<section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started and Game Stopped.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
@@ -1695,7 +1768,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   function speak(text, options) {
-    void controllerAudio.say(text, options);
+    void controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved"].includes(String(text).trim().toLowerCase()) ? 3 : 0 });
   }
   function testAnnouncements() {
     stopControllerAudio();
@@ -1826,7 +1899,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (c.phase !== "READY") return;
     stopControllerAudio();
     snapshotController();
-    const ms = c.breakMs || c.breakDefaultMs;
+    const ms = c.breakMs ?? c.breakDefaultMs;
     c.breakMs = ms;
     c.phase = "BREAK_RUNNING";
     c.lastAnnouncement = null;
@@ -1839,7 +1912,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function controllerMatchComplete(match) {
     if (match.complete) return true;
-    const terms = state.event?.matchTerms;
+    const terms = state.controller?.matchTerms || state.event?.matchTerms;
     if (terms?.mode === "RACE_TO") {
       return Math.max(match.leftScore, match.rightScore) >= terms.raceTo && match.leftScore !== match.rightScore;
     }
@@ -2054,9 +2127,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ${selectField("newEventDeck", "Deck style", [["single", "Single deck"], ["split", "Split deck"]], "single")}
       ${selectField("newEventField", "Number of playing fields", numberOptions(1, 32, (n) => `${n} fields`), 1)}
       <div class="field"><label for="newEventDivision">Opening division</label><input id="newEventDivision" value="Open" maxlength="60" required></div>
-      <div class="field setup-full"><label for="newEventTeams">Existing team list — one team per line</label><textarea id="newEventTeams" rows="6" maxlength="5184" required placeholder="Team 1&#10;Team 2&#10;Team 3"></textarea></div>
+      <div class="field setup-full"><label for="newEventTeams">Existing teams (optional) — one team per line</label><textarea id="newEventTeams" rows="6" maxlength="5184" placeholder="Team 1&#10;Team 2&#10;Team 3"></textarea></div>
       ${selectField("newEventDraw", "Match draw", [["ROUND_ROBIN", "Round robin — every team plays every other team"], ["OPENING_ROUND", "Opening pairs — list teams in bracket order"]], "ROUND_ROBIN")}
-      ${selectField("newEventSlot", "Minutes per match slot (including turnaround)", numberOptions(1, 180, n => `${n} minutes`), 20)}
+      ${tournamentTimingFields("newEvent")}<p class="muted setup-full">Leave teams empty to publish and collect registrations first. Opening pairs use your list order; round robin gives every team the same opponents.</p>
     </div><div class="button-row"><button class="secondary" value="cancel" formnovalidate>CANCEL</button><button class="primary" type="button" data-action="create-local-event">CREATE EVENT</button></div>`;
     modal.querySelector(".close").formNoValidate = true;
     modal.showModal();
@@ -2079,15 +2152,16 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const teams = $("#newEventTeams").value.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
     const eventId = `local-event-${crypto.randomUUID()}`;
     const fields = Array.from({length:fieldCount},(_,i)=>({id:`${eventId}-field-${i+1}`,name:`Field ${i+1}`,pitLeft:"Pit 1",pitRight:"Pit 2"}));
-    const slotMinutes = Number($("#newEventSlot").value), draw = $("#newEventDraw").value;
+    const matchTerms = readTournamentTiming("newEvent");
+    const slotMinutes = Math.ceil(matchTerms.matchMinutes + matchTerms.betweenMatchesSeconds / 60), draw = $("#newEventDraw").value;
     let schedule;
-    try { schedule = scheduleTournament({pairs:tournamentPairings(teams,eventId,draw),fields,startDate:date,start:startTime,slotMinutes,restSlots:1}); }
+    try { schedule = teams.length ? scheduleTournament({pairs:tournamentPairings(teams,eventId,draw),fields,startDate:date,start:startTime,slotMinutes,restSlots:1}) : []; }
     catch(error) { return toast(error.message); }
-    if (deckStyle === "split" && teams.length < 4) return toast("Split deck needs at least four teams.");
+    if (deckStyle === "split" && teams.length && teams.length < 4) return toast("Split deck needs at least four teams.");
     if (!name || !venue || !divisionName) return toast("Enter an event name, venue and division.");
     if (!parkActiveWorkspace()) return;
     state.activeEventId = eventId;
-    state.event = { id: eventId, source: "local", eventType: "Paintball tournament", visibility: "PRIVATE", draw, name, startDate: date, endDate: date, startTime, date: remoteEventDateLabel({ startDate: date, endDate: date, startTime }), venue, format, pointLimit, deckStyle, status: "Draft" };
+    state.event = { id: eventId, source: "local", eventType: "Paintball tournament", visibility: "PRIVATE", matchTerms, draw, name, startDate: date, endDate: date, startTime, date: remoteEventDateLabel({ startDate: date, endDate: date, startTime }), venue, format, pointLimit, deckStyle, status: "Draft" };
     state.sync = clone(defaultState.sync);
     state.event.fieldId = venueDirectory.find((field) => field.name === venue)?.id || null;
     state.league = { id: `${eventId}-league`, name: "GameTime event", season: date.slice(0, 4) };
@@ -2100,7 +2174,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     state.standings = [];
     state.schedule = schedule.map(match => ({...match,divisionId}));
     state.controller = emptyControllerForEvent(eventId);
-    state.scheduleDraft = { ...clone(defaultState.scheduleDraft), eventId, step: 1, days: 1, fields: fieldCount, start: startTime, matchMinutes: slotMinutes, breaks: "", generated: true, published: false, version: 1 };
+    state.scheduleDraft = { ...clone(defaultState.scheduleDraft), eventId, step: 1, days: 1, fields: fieldCount, start: startTime, matchMinutes: slotMinutes, breaks: "", generated: schedule.length > 0, published: false, version: 1 };
     state.session = { active: false, type: "event", eventId, label: name, format, pointLimit, deckStyle };
     logAction("LOCAL_EVENT_CREATED", { eventId, deckStyle, teams: teams.length, matches: state.schedule.length });
     modal.close();
@@ -2196,31 +2270,16 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const inactive = state.schedule.find((match) => match.id !== active.id && !completed[match.id]);
     c.inactiveMatch = currentDeckStyle() === "split" && inactive ? scrimmageMatch(inactive.id, inactive.left, inactive.right, state.activeEventId) : null;
     state.controller = applyMatchTerms(c, state.event.matchTerms);
+    if (state.event.matchTerms?.betweenMatchesSeconds != null) state.controller.breakMs = state.event.matchTerms.betweenMatchesSeconds * 1000;
     state.session.active = true;
     logAction("NEXT_MATCH_OPENED", { matchId: active.id });
     route("live-controller");
   }
-  async function publishTournamentListing() {
-    if (publishingListing || state.authMode !== "member") return;
-    if (!state.event.fieldId) return toast("Choose a registered GameTime venue before publishing so players can find the event on the map.");
-    const generation=accountGeneration;
-    publishingListing=true;
-    try {
-      const id=state.event.source === "PBN" ? state.activeEventId : await publishCurrentEvent();
-      if (!id || generation!==accountGeneration || state.activeEventId!==id) return;
-      const session=await readSecureSession();
-      if (!hasMemberSession(session) || generation!==accountGeneration) return;
-      await authRequest("/api/game-time/player/events/"+encodeURIComponent(id)+"/publish",{method:"POST",body:"{}"},session.token);
-      if (generation!==accountGeneration || state.activeEventId!==id) return;
-      state.event.publishedToGameTime=true;logAction("EVENT_PUBLISHED_TO_GAMETIME");
-      toast("Published. Players and teams can find this event in GameTime and on the map.");
-    } catch(error) {if(generation===accountGeneration)toast(error.message || "Could not publish. Your private event is saved.");}
-    finally {if(generation===accountGeneration){publishingListing=false;save();render();}}
-  }
+  async function publishTournamentListing() { return savePublication(true); }
   async function publishCurrentEvent() {
     if (publishingEvent || state.authMode !== "member" || state.event?.source === "PBN") return;
     const localId = state.activeEventId, generation = accountGeneration;
-    if (!localId || !state.schedule.length) return toast("Add the opening teams and schedule before saving the event.");
+    if (!localId || !state.schedule.length && state.event.eventType !== "Paintball tournament") return toast("Add the opening teams and schedule before saving the event.");
     captureActiveEventWorkspace();
     state.pendingCreations ||= {};
     if (!state.pendingCreations[localId]) {
@@ -2228,7 +2287,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       delete snapshot.sync;
       delete snapshot.recovery;
       const event = state.event, format = scoringPreset(event.format);
-      state.pendingCreations[localId] = { requestId: crypto.randomUUID(), event: { name: event.name, venue: event.venue, fieldId: event.fieldId || void 0, startDate: event.startDate, endDate: event.endDate || event.startDate, startTime: event.startTime || "09:00", eventType: event.eventType === "Paintball scrimmage" ? "Paintball scrimmage" : "Paintball tournament", format: /uncapped/i.test(format) ? "Uncapped" : format, pointLimit: event.pointLimit || 3, deckStyle: currentDeckStyle() === "split" ? "SPLIT" : "SINGLE", visibility: "PRIVATE" }, snapshot };
+      state.pendingCreations[localId] = { requestId: crypto.randomUUID(), event: { matchTerms: event.matchTerms, name: event.name, venue: event.venue, fieldId: event.fieldId || void 0, startDate: event.startDate, endDate: event.endDate || event.startDate, startTime: event.startTime || "09:00", eventType: event.eventType === "Paintball scrimmage" ? "Paintball scrimmage" : "Paintball tournament", format: /uncapped/i.test(format) ? "Uncapped" : format, pointLimit: event.pointLimit || 3, deckStyle: currentDeckStyle() === "split" ? "SPLIT" : "SINGLE", visibility: "PRIVATE" }, snapshot };
     }
     const payload = state.pendingCreations[localId];
     publishingEvent = true;
@@ -2405,7 +2464,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       staffOperator: selected.staffOperator === true,
       fieldId: selected.fieldId || stored?.event?.fieldId || null,
       pointLimit: selected.pointLimit || "",
-      matchTerms: selected.matchTerms || null,
+      matchTerms: selected.matchTerms || stored?.event?.matchTerms || null,
+      publishedToGameTime: selected.publishedToGameTime === true,
+      publication: selected.publication || stored?.event?.publication || {},
       agreementRevision: selected.agreementRevision || null,
       coinChallenge: selected.coinChallenge === true,
       coinResult: stored?.event?.coinResult || selected.coinResult || null,
@@ -2417,8 +2478,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (eventSettingsLocked(eventRecord)) {
       delete eventRecord.controllerSettings;
     } else if (settings) {
-      const { name, startDate, endDate, startTime, venue, format, pointLimit } = settings;
-      Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format, pointLimit, date: remoteEventDateLabel(settings) });
+      const { name, startDate, endDate, startTime, venue, format, pointLimit, matchTerms } = settings;
+      Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format, pointLimit, ...(matchTerms ? {matchTerms} : {}), date: remoteEventDateLabel(settings) });
     }
     const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
     const schedule = scheduleSource.map((match) => ({ ...match, left: String(match.left).replace(/[<>"`]/g, ""), right: String(match.right).replace(/[<>"`]/g, ""), eventId }));
@@ -2522,7 +2583,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       try {
         const c = state.controller;
         const remaining = c.activeAnchor?.kind === "break" ? anchoredRemaining(c.activeAnchor) : c.breakMs;
-        const next = useTeamTimeout(c, state.event.matchTerms, button.dataset.side, remaining);
+        const next = useTeamTimeout(c, c.matchTerms || state.event.matchTerms, button.dataset.side, remaining);
         snapshotController();
         next.undoStack = state.controller.undoStack;
         state.controller = next;
@@ -2536,6 +2597,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } else if (action === "pause") pauseClock();
     else if (action === "base") base();
     else if (action === "point-type") choosePointType(button.dataset.kind);
+    else if (action === "team-timeouts") showControllerTools();
+    else if (action === "save-event-details") void savePublication();
+    else if (action === "remove-event-layout") void savePublication(false, button.dataset.layout);
     else if (action === "event-tools") showControllerTools();
     else if (action === "confirm-coin-result") {
       const id = state.activeEventId;
