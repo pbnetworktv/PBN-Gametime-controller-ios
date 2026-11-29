@@ -1,5 +1,7 @@
 import {showAccessLoading} from './access-loading.js';
 // Shared, dependency-free signing screen used by web and both applications.
+/** @param {HTMLElement} root
+ * @param {{request:Function,onAccepted:Function,onDeclined?:Function,onStateChange?:(state:{loading:boolean,error:string})=>void,product?:string,guardianToken?:string,review?:boolean}} options */
 export function mountNdaGate(root, {request,onAccepted,onDeclined,onStateChange=undefined,product='game-time',guardianToken='',review=false}) {
  const originalClass=root.className;
  let alive=true,busy=false,status=null,guardianMode=Boolean(guardianToken),message='';
