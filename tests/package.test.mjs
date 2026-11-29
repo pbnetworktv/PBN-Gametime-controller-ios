@@ -92,7 +92,8 @@ test("application exposes all first-iteration routes", () => {
 test("home exposes distinct GameTime setup and a guided event readiness path", () => {
   assert.match(home, /SCRIMMAGES IN GAMETIME/);
   assert.match(home, /CREATE TOURNAMENT/);
-  assert.match(app, /CONTINUE WHERE I LEFT OFF/);
+  assert.match(app, /NEXT SETUP STEP/);
+  assert.match(app, /Add teams & divisions/);
   assert.match(app, /function eventSetupSteps/);
   assert.match(app, /function startScrimmage/);
   assert.match(app, /function runEvent/);
