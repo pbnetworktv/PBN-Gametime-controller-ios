@@ -4,7 +4,7 @@ import { controllerHarness, response, settle, deferred } from './companion-harne
 const context = { fields: [{ id: 'field-1', name: 'Official Field' }], teams: [{ id: 'team-1', name: 'Home Team', members: [{ userId: 'operator-a', name: 'Operator A' }] }], entryTiers: [100, 200] };
 function fill(window, selector, value, change = false) { const node = window.document.querySelector(selector); assert.ok(node, selector); node.value = value; if (change) node.dispatchEvent(new window.Event('change', { bubbles: true })); }
 const click = (window, selector) => window.document.querySelector(selector).click();
-function values(window) { fill(window, '#setup-fieldId', 'field-1'); fill(window, '#setup-date', '2030-06-05'); fill(window, '#setup-time', '10:00'); fill(window, '#setup-timezone', 'America/Chicago'); }
+function values(window) { const league=window.document.getElementById('officialRegistration-leagueName');if(league)league.value='QA League'; fill(window, '#setup-fieldId', 'field-1'); fill(window, '#setup-date', '2030-06-05'); fill(window, '#setup-time', '10:00'); fill(window, '#setup-timezone', 'America/Chicago'); }
 const result = (kind, id, canControl = false) => ({ id, kind, name: 'Shared Setup', venue: 'Official Field', startsAt: '2030-06-05T15:00:00Z', status: 'WAITING', statusLabel: canControl ? 'Published in GameTime' : 'Waiting for confirmation', eventCode: 'ABC123', canControl, gameTimePath: '/events/community/' + id });
 
 test('a tournament saves once after a lost reply and leaves the current practice intact', async t => {
@@ -114,6 +114,7 @@ test('quick tournament shows visibility and aligns the same-day end date', async
   fill(harness.window, '#setup-date', '2030-06-04', true);
   assert.equal(doc.querySelector('#setup-endDate').value, '2030-06-04');
   fill(harness.window, '#setup-fieldId', 'field-1');fill(harness.window, '#setup-name', 'Summer Cup');fill(harness.window, '#setup-teams', 'Alpha\nBravo');
+  fill(harness.window,'#officialRegistration-leagueName','QA League');
   click(harness.window, '[data-setup-action="save"]');await settle();
   assert.equal(command.endDate, command.date);assert.equal(command.visibility, 'PUBLIC');
 });
