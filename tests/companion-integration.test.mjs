@@ -262,7 +262,7 @@ test('registration-first tournament retains timing rules and initializes a match
  const venue=d.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
  d.getElementById('newEventRegistration-leagueName').value='QA League';d.querySelector('[data-action="create-local-event"]').click();await settle();
  const s=h.api.state;assert.equal(s.teams.length,0);assert.equal(s.schedule.length,0);assert.equal(s.event.matchTerms.matchMinutes,12);assert.equal(s.scheduleDraft.matchMinutes,16);
- assert.ok(d.querySelector('[data-route="publishing"]'));assert.equal(d.querySelector('[data-action="run-event"]').disabled,true);
+ assert.ok(d.querySelector('[data-route="publishing"]'));assert.equal(d.querySelector('[data-action="run-event"]'),null);assert.equal(d.querySelector('.event-next-action button').dataset.route,'teams');assert.match(d.querySelector('.event-next-action').textContent,/Add teams & divisions/);assert.equal(d.querySelector('.event-management').open,false);
  h.api.route('teams');d.querySelector('[data-action="edit-tournament-draw"]').click();d.querySelector('#drawTeams').value='Alpha\nBravo';d.querySelector('[data-action="save-tournament-draw"]').click();await settle();
  h.api.route('event-dashboard');d.querySelector('[data-action="run-event"]').click();await settle();
  assert.equal(s.controller.gameMs,720000);assert.equal(s.controller.breakDefaultMs,90000);
