@@ -17,7 +17,7 @@ test("failed creation retries the original request and carries newer local score
       saved.controller.eventId = "shared-test";
       return response({ id: "shared-test" }, 201);
     }
-    if (saved && request.path.endsWith("/controller-events")) return response([{ ...saved.event, eventCode: "ABC123", schedule: saved.schedule, teams: saved.teams }]);
+    if (saved && request.path.endsWith("/controller-events")) return response([{ ...saved.event, eventCode: "ABC123", canViewEventCode: true, schedule: saved.schedule, teams: saved.teams }]);
     if (request.path.endsWith("/controller/shared-test")) return response({ revision: 1, snapshot: saved });
   }); t.after(harness.close);
   const state = harness.local();
@@ -124,12 +124,27 @@ test("opening a shared event restores its real match and does not queue a score 
   harness.api.save();
   saved = structuredClone(state.eventWorkspaces["shared-test"]); delete saved.sync;
   harness.local("local-other-test");
-  await harness.api.activateRemoteEvent({ ...saved.event, teams: saved.teams, schedule: saved.schedule, eventCode: "ABC123" }, { openControl: false });
+  await harness.api.activateRemoteEvent({ ...saved.event, teams: saved.teams, schedule: saved.schedule, eventCode: "ABC123", canViewEventCode: true }, { openControl: false });
   assert.equal(state.activeEventId, "shared-test");
   assert.equal(state.controller.activeMatch.leftScore, 2);
   assert.equal(state.event.eventCode, "ABC123");
   assert.equal(state.sync.pending, 0);
   assert.deepEqual([...state.teams], ["Alpha", "Bravo"]);
+});
+
+test("opening as another operator removes a previously cached creator code", async t => {
+  let saved;
+  const harness = await controllerHarness(request => request.path.endsWith("/controller/shared-test") ? response({ revision: 1, snapshot: saved }) : undefined);
+  t.after(harness.close);
+  const state = harness.local("shared-test"); state.event.source = "PBN";
+  state.event.eventCode = "ABC123"; state.event.canViewEventCode = true;
+  harness.api.save();
+  saved = structuredClone(state.eventWorkspaces["shared-test"]); delete saved.sync;
+  harness.local("local-other-test");
+  await harness.api.activateRemoteEvent({ ...saved.event, canViewEventCode: false, eventCode: undefined, teams: saved.teams, schedule: saved.schedule }, { openControl: false });
+  assert.equal(state.event.eventCode, undefined);
+  assert.equal(state.event.canViewEventCode, false);
+  assert.doesNotMatch(harness.window.document.body.textContent, /ABC123|Copy code/);
 });
 
 test("native staff claims request a fresh precise location and reuse the claim ID after a lost response", async t => {
