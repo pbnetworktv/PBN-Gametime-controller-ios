@@ -15,7 +15,7 @@ export function createOfficialSetup({ modal, body, request, stamp, getPending, s
   function render() {
     if (!current()) return;
     if (receipt) {
-      body.innerHTML = `<section class="setup-receipt"><span class="eyebrow">SAVED IN GAMETIME</span><h2>${h(receipt.name)}</h2><strong class="setup-code">${h(receipt.eventCode)}</strong><p role="status">${h(receipt.statusLabel)}</p><p>${h(receipt.venue)}</p><a class="primary companion-return" href="${h(link(receipt.gameTimePath))}" target="_blank" rel="noreferrer">VIEW IN GAMETIME ↗</a>${receipt.canControl ? '<button type="button" class="secondary wide" data-setup-action="open">OPEN CONTROLLER</button>' : '<p class="form-note">Finish the agreement or invitation in GameTime. This setup will appear here as ready when confirmations are complete.</p>'}</section>`;
+      body.innerHTML = `<section class="setup-receipt"><span class="eyebrow">SAVED IN GAMETIME</span><h2>${h(receipt.name)}</h2>${receipt.canViewEventCode && receipt.eventCode ? `<strong class="setup-code">${h(receipt.eventCode)}</strong>` : ""}<p role="status">${h(receipt.statusLabel)}</p><p>${h(receipt.venue)}</p><a class="primary companion-return" href="${h(link(receipt.gameTimePath))}" target="_blank" rel="noreferrer">VIEW IN GAMETIME ↗</a>${receipt.canControl ? '<button type="button" class="secondary wide" data-setup-action="open">OPEN CONTROLLER</button>' : '<p class="form-note">Finish the agreement or invitation in GameTime. This setup will appear here as ready when confirmations are complete.</p>'}</section>`;
       return;
     }
     const pending = getPending();

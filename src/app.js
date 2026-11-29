@@ -539,6 +539,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const active = state.remoteEvents.find((event) => event.id === state.activeEventId);
       if (active && state.event?.source === "PBN") {
         state.event.eventCode = active.eventCode;
+        state.event.canViewEventCode = active.canViewEventCode === true;
         state.event.visibility = active.visibility;
         state.event.publishedToGameTime = active.publishedToGameTime === true;
       }
@@ -821,12 +822,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     page(`${topbar(state.league.name, "leagues")}<section class="card hero"><span class="eyebrow">${state.league.season}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.date)} · ${escapeHtml(state.event.venue)}</p><button class="primary wide" data-route="event-dashboard">OPEN EVENT</button></section><div class="section-title"><h2>League actions</h2></div><div class="grid"><button class="menu-card" data-route="teams"><span class="count">${state.teams.length}</span><strong>Teams</strong><small>Review event teams</small></button><button class="menu-card" data-route="divisions"><span class="count">${state.divisions.length}</span><strong>Divisions</strong><small>Formats and assignments</small></button></div>`, null);
   }
   function eventCodeControl() {
-    const code = state.event?.eventCode;
+    const code = state.event?.canViewEventCode === true ? state.event.eventCode : null;
     if (typeof code !== "string" || !/^[A-Z0-9]{6}$/.test(code)) return "";
     return `<div class="button-row"><strong>Event code <span>${code}</span></strong><button class="secondary" type="button" data-action="copy-event-code" aria-label="Copy event code">Copy code</button><button class="secondary" type="button" data-action="share-staff-invite">Share staff link</button></div>`;
   }
   async function copyEventCode() {
-    const code = state.event?.eventCode;
+    const code = state.event?.canViewEventCode === true ? state.event.eventCode : null;
     if (!code) return;
     try {
       await navigator.clipboard.writeText(code);
@@ -898,7 +899,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   async function shareStaffInvite() {
-    const code = state.event?.eventCode;
+    const code = state.event?.canViewEventCode === true ? state.event.eventCode : null;
     try {
       const session = await readSecureSession();
       if (!hasMemberSession(session) || !code) return;
@@ -1168,7 +1169,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const steps = eventSetupSteps();
     const complete = steps.filter((step) => step.done).length;
     const nextStep = steps.find((step) => !step.done) || steps[steps.length - 1];
-    page(`${topbar("Event Command", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.status)} · ${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p>${eventCodeControl() || `<small>Private draft · saved on this device</small>`}</div><button class="run-event" data-action="run-event" ${next ? "" : "disabled"}>▶ RUN EVENT</button>${state.event.eventType === "Paintball tournament" ? `<button class="primary wide" data-route="publishing">${state.event.publishedToGameTime ? "MANAGE GAMETIME LISTING" : "PUBLISH TO GAMETIME"}</button>` : ""}</section>
+    page(`${topbar("Event Command", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.status)} · ${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p>${eventCodeControl() || (state.event.source === "PBN" ? "" : `<small>Private draft · saved on this device</small>`)}</div><button class="run-event" data-action="run-event" ${next ? "" : "disabled"}>▶ RUN EVENT</button>${state.event.eventType === "Paintball tournament" ? `<button class="primary wide" data-route="publishing">${state.event.publishedToGameTime ? "MANAGE GAMETIME LISTING" : "PUBLISH TO GAMETIME"}</button>` : ""}</section>
     <div class="section-title"><h2>Up next</h2>${next ? `<span class="status">${escapeHtml(next.time)}</span>` : ""}</div>${next ? `<button class="next-match" data-action="run-event"><div><strong>${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</strong><small>${escapeHtml(next.field)} · ${escapeHtml(next.status)}</small></div><span>OPEN CONTROLLER ›</span></button>` : `<div class="card empty">No matches are assigned to this event yet. Add teams, then build the event schedule.</div>`}
     <div class="readiness-head"><div><span class="eyebrow">EVENT READINESS</span><h2>${complete} of ${steps.length} complete</h2></div><strong>${Math.round(complete / steps.length * 100)}%</strong></div><div class="readiness-bar"><span style="width:${complete / steps.length * 100}%"></span></div>
     <section class="setup-path">${steps.map((step, index) => `<button class="setup-step ${step.done ? "done" : index === steps.indexOf(nextStep) ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "✓" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>›</b></button>`).join("")}</section>
@@ -1508,7 +1509,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreMinusLeftEnabled: scoreEnabled && visibleScore("left") > 0,
       scoreMinusRightEnabled: scoreEnabled && visibleScore("right") > 0,
       settled: locked,
-      eventCode: state.event?.eventCode || null,
+      eventCode: state.event?.canViewEventCode === true ? state.event.eventCode || null : null,
       syncMarkup: connectionStatusButton(),
       timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && Boolean((c.matchTerms || state.event.matchTerms)?.timeoutsPerTeam),
       hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
@@ -2586,7 +2587,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ...stored?.event || {},
       id: eventId,
       source: "PBN",
-      eventCode: selected.eventCode || stored?.event?.eventCode,
+      eventCode: selected.canViewEventCode === true ? selected.eventCode : undefined,
+      canViewEventCode: selected.canViewEventCode === true,
       name: String(selected.name).replace(/[<>"`]/g, ""),
       date: remoteEventDateLabel(selected),
       ...eventDates(selected),
