@@ -537,6 +537,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         state.event.visibility = active.visibility;
         state.event.publishedToGameTime = active.publishedToGameTime === true;
       }
+      const deleted = state.remoteSetups?.find(item => item.id === state.activeEventId && item.visibility === "DELETED");
+      if (deleted && state.event?.source === "PBN") {
+        parkActiveWorkspace();
+        clearTimeout(syncTimer);
+        state.event.visibility = "DELETED";
+        state.event.publishedToGameTime = false;
+        state.session.active = false;
+        if (!["command-home", "settings", "join-staff"].includes(state.route)) state.route = "command-home";
+      }
       save();
       return true;
     } catch (error) {

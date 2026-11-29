@@ -9,6 +9,7 @@ function listingServer({ fail = false, hold } = {}) {
   const other = { ...item(), id: "staff-cup", name: "Staff Cup", canManageListing: false };
   return {
     get visibility() { return visibility; },
+    set visibility(value) { visibility = value; },
     handler: async request => {
       if (request.path.endsWith("/controller-events")) return response([...(visibility === "DELETED" ? [] : [item()]), other]);
       if (request.path.endsWith("/controller-setups")) return response({ items: [item(), other] });
@@ -101,4 +102,18 @@ test("an old account's pending listing request cannot change the next account", 
   hold.resolve(); await settle();
   assert.equal(h.api.state.ownerUserId, "other-user");
   assert.equal(h.api.state.remoteSetups?.some(item => item.id === id) ?? false, false);
+});
+
+test("refreshing a listing deleted on another device clears its current-match shortcut and keeps local scores", async t => {
+  const server = listingServer(), h = await controllerHarness(server.handler); t.after(h.close);
+  const state = h.local(id);
+  Object.assign(state.event, { source: "PBN", visibility: "PUBLIC" });
+  state.controller.activeMatch.leftScore = 3;
+  server.visibility = "DELETED";
+  h.api.route("command-home"); await settle();
+  assert.equal(state.session.active, false);
+  assert.equal(state.event.visibility, "DELETED");
+  assert.equal(h.window.document.querySelector(".active-session"), null);
+  assert.equal(state.eventWorkspaces[id].controller.activeMatch.leftScore, 3);
+  assert.equal(mutations(h).length, 0);
 });
