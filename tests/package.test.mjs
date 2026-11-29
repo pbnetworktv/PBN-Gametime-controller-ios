@@ -90,8 +90,8 @@ test("application exposes all first-iteration routes", () => {
 });
 
 test("home exposes distinct GameTime setup and a guided event readiness path", () => {
-  assert.match(home, /SCRIMMAGES IN GAMETIME/);
-  assert.match(home, /CREATE TOURNAMENT/);
+  assert.match(home, /New scrimmage/);
+  assert.match(home, /Create event/);
   assert.match(app, /NEXT SETUP STEP/);
   assert.match(app, /Add teams & divisions/);
   assert.match(app, /function eventSetupSteps/);
@@ -138,13 +138,13 @@ test("legacy and offline demo state cannot bypass account entry on launch", () =
 
 test("signed-in members can open their shared PBN events", () => {
   assert.match(app, /\/api\/game-time\/player\/controller-events/);
-  assert.match(home, /My PBN events/);
+  assert.match(home, /Your events/);
   assert.match(app, /data-action="open-remote-event"/);
   assert.match(app, /await restoreControllerWorkspace\(selected.id\)/);
   assert.match(app, /remoteEventDateLabel/);
   assert.match(app, /function refreshRemoteEvents/);
   assert.match(app, /visibilitychange/);
-  assert.match(app, /name === "command-home"/);
+  assert.match(app, /"command-home", "event-library", "scrimmage-library"/);
 });
 
 test("shared PBN events use their unique event ID and never inherit demo teams", () => {

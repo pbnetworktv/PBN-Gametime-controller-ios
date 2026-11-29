@@ -16,7 +16,7 @@ import { createPbnRequest } from "./companion-api.js";
 import { controllerEventFromLink } from "./controller-handoff.js";
 import { staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
-import { companionHomeView } from "./companion-home.js";
+import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime } from "./companion-home.js";
 import { eventListingControls } from "./event-listing-controls.js";
 import { tournamentPairings, scheduleTournament } from "./tournament-schedule.js";
 import { completedMatches, nextEventMatch, eventStandings } from "./event-progress.js";
@@ -189,6 +189,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let volatileSession = null;
   let accountGeneration = 0;
   let remoteEventsLoading = false;
+  let deskFilter = "all";
   let remoteEventsError = "";
   let pendingEventId = null;
   let openingEventId = null;
@@ -427,6 +428,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     state.sync = { ...clone(defaultState.sync), ...state.sync };
     remoteEventsError = "";
     remoteEventsLoading = false;
+    deskFilter = "all";
   }
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
@@ -550,7 +552,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         state.event.visibility = "DELETED";
         state.event.publishedToGameTime = false;
         state.session.active = false;
-        if (!["command-home", "settings", "join-staff"].includes(state.route)) state.route = "command-home";
+        if (!["command-home", "event-library", "scrimmage-library", "settings", "join-staff"].includes(state.route)) state.route = "command-home";
       }
       save();
       return true;
@@ -566,7 +568,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const session = await readSecureSession();
     if (!hasMemberSession(session)) return;
     const refreshed = await loadRemoteEvents(session.token);
-    if (state.route === "command-home" && !modal.open) renderCommandHome();
+    if (["command-home", "event-library", "scrimmage-library"].includes(state.route) && !modal.open) renderCommandHome();
     if (refreshed && pendingEventId) void resumeEventHandoff();
   }
   function restoreAuthSession() {
@@ -728,16 +730,17 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return parts.join(" and ") || "zero seconds";
   }
   function route(name) {
-    if (state.event?.visibility === "DELETED" && !["command-home", "settings", "login", "join-staff"].includes(name)) {
+    if (state.event?.visibility === "DELETED" && !["command-home", "event-library", "scrimmage-library", "settings", "login", "join-staff"].includes(name)) {
       toast("Restore this listing from Deleted listings before opening its event tools.");
       name = "command-home";
     }
     stopFrame();
     if (modal.open) modal.close();
+    if (name !== state.route) deskFilter = "all";
     state.route = name;
     save();
     render();
-    if (name === "command-home") {
+    if (["command-home", "event-library", "scrimmage-library"].includes(name)) {
       void refreshRemoteEvents();
       void loadStaffMine();
     }
@@ -757,11 +760,18 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function page(content, active, className = "") {
     if(startupLoading){if(!ndaGatePromise)controllerLoading();return;}
     if(state.authenticated&&!ndaApproved){if(!ndaGatePromise)void ensureControllerNda().then(ok=>{if(ok)render();});return;}
-    app.innerHTML = `<div class="app-shell"><section class="screen ${className}">${className.includes("arena-screen") ? "" : connectionNotice()}${content}</section>${active ? nav(active) : ""}</div>`;
+    const desk = state.authenticated && state.route !== "login" && !className.includes("arena-screen");
+    const pageDocument = app.ownerDocument;
+    pageDocument.body?.classList.toggle("event-desk", desk);
+    pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
+    const eventNavigation = desk && state.activeEventId && !["command-home", "event-library", "scrimmage-library", "settings", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
+    app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${content}</section>${desk ? deskNavigation(state.route, true) : active ? nav(active) : ""}</div>`;
   }
   const pageDefinitions = {
     "login": renderLogin,
     "command-home": renderCommandHome,
+    "event-library": renderCommandHome,
+    "scrimmage-library": renderCommandHome,
     "join-staff": renderStaffJoin,
     "leagues": renderLeagues,
     "league-home": renderLeagueHome,
@@ -800,20 +810,21 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   </section></div>`, null);
   }
   function renderCommandHome() {
-    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation) }), "command-home", "command-screen");
+    const view = state.route === "event-library" ? "events" : state.route === "scrimmage-library" ? "scrimmages" : "dashboard";
+    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter }), "command-home", "command-screen");
   }
   function renderSavedSession(eventId, workspace) {
     const session = workspace.session || {};
     const controller = workspace.controller;
     const match = session.active ? controller?.activeMatch : null;
-    const label = session.type === "scrimmage" ? "Scrimmage" : workspace.event.source === "PBN" ? "PBN event" : "Local planned event";
+    const label = session.type === "scrimmage" ? "Scrimmage" : workspace.event.source === "PBN" ? "PBN event" : "Saved on this device";
     const details = match ? `${match.leftTeam} ${match.leftScore} – ${match.rightScore} ${match.rightTeam} · ${formatMs(controller.gameMs)} remaining` : [workspace.event.date, workspace.event.venue].filter(Boolean).join(" · ");
-    return `<button class="event-summary" data-action="resume-saved-session" data-event-id="${escapeHtml(eventId)}"><div><span class="eyebrow">${label}${controller?.phase?.endsWith("PAUSED") ? " · Paused" : ""}</span><strong>${escapeHtml(session.label || workspace.event.name)}</strong><small>${escapeHtml(details)}</small></div><b>${match ? "RESUME" : "OPEN"} ›</b></button>`;
+    return deskEventRow({ event: { ...workspace.event, name: session.label || workspace.event.name }, attributes: `data-action="resume-saved-session" data-event-id="${escapeHtml(eventId)}"`, details: match ? details : [deskDate(workspace.event)?.label, deskTime(workspace.event.startTime), workspace.event.venue].filter(Boolean).join(" · "), label: match ? "Resume" : "Continue setup", note: label + (controller?.phase?.endsWith("PAUSED") ? " · Paused" : "") });
   }
   function renderRemoteEventSummary(event) {
     const settings = state.eventWorkspaces?.[event.id]?.event?.controllerSettings;
     const details = !eventSettingsLocked(event) && settings ? settings : event;
-    return `<button class="event-summary" data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"><div><span class="eyebrow">${escapeHtml(event.status)} · ${escapeHtml(event.visibility)}</span><strong>${escapeHtml(details.name)}</strong><small>${escapeHtml(remoteEventDateLabel(details))} · ${escapeHtml(details.venue)}</small></div><b>OPEN ›</b></button>`;
+    return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label: "Manage" });
   }
   function renderLeagues() {
     page(`${topbar("My Leagues", "login")}<section class="card hero"><span class="eyebrow">CURRENT ORGANIZATION</span><h2>${state.league.name}</h2><p>${state.league.season} · one event ready for testing</p><button class="primary wide" data-route="league-home">OPEN LEAGUE</button></section><div class="section-title"><h2>Other leagues</h2></div><div class="card empty">Connect the PBN backend to load additional organizations.</div>`, null);
@@ -1048,7 +1059,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         const mine = await authRequest("/api/game-time/player/staff/mine", {}, session.token);
         if (generation === accountGeneration) {
           staffMineView = mine;
-          if (state.route === "command-home" && !modal.open) renderCommandHome();
+          if (["command-home", "event-library", "scrimmage-library"].includes(state.route) && !modal.open) renderCommandHome();
         }
       }
     } catch {
@@ -2666,6 +2677,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const selected = (state.remoteEvents || []).find((item) => item.id === button.dataset.eventId);
       if (!selected) return toast("That PBN event is no longer available.");
       void activateRemoteEvent(selected);
+    } else if (action === "filter-desk-events") {
+      deskFilter = ["all", "published", "drafts"].includes(button.dataset.filter) ? button.dataset.filter : "all";
+      renderCommandHome();
+      document.querySelector(`.desk-filters [data-filter="${deskFilter}"]`)?.focus();
     } else if (action === "refresh-events") void refreshRemoteEvents();
     else if (action === "manage-listing") showListingAction(button.dataset.eventId, button.dataset.listingAction);
     else if (action === "confirm-listing-action") void changeListingVisibility(button.dataset.eventId, button.dataset.listingAction, button.dataset.expectedVisibility);

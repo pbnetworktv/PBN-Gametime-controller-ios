@@ -48,7 +48,7 @@ test('scrimmage uses a registered Coach team and stays pending, with a direct Ga
   assert.equal(command.kind, 'SCRIMMAGE'); assert.equal(command.teamId, 'team-1'); assert.equal(command.terms.playersPerTeam, 5); assert.equal(command.timezone, 'America/Chicago');
   assert.equal('teams' in command, false); assert.equal(harness.window.document.querySelector('[data-setup-action="open"]'), null);
   harness.window.document.querySelector('#modal').close(); harness.api.route('command-home');
-  const card = harness.window.document.querySelector('.setup-pending'); assert.match(card.textContent, /SCRIMMAGE.*ABC123.*Waiting for confirmation/s); assert.ok(card.querySelector('a').href.includes('/scrimmages?event='));
+  const card = harness.window.document.querySelector('.setup-pending'); assert.match(card.textContent, /Shared Setup.*Waiting for confirmation/s); assert.doesNotMatch(card.textContent, /ABC123/); assert.ok(card.querySelector('a').href.includes('/scrimmages?event='));
 });
 
 test('challenge chooses an eligible GameTime opponent and sends a draft without funding it', async t => {
