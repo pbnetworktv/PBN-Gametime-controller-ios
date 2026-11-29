@@ -1,11 +1,12 @@
 /* Event Desk: shared management UI. The live arena keeps its own field controls. */
+@font-face { font-family: "PBN Controller Display"; src: url("/nda-brand/display.ttf") format("truetype"); font-weight: 700 900; font-style: normal; font-display: swap; }
 body.event-desk {
   --bg: #fff;
   --panel: #fff;
   --panel2: #f5f6f8;
   --line: #dce0e6;
-  --purple: #d94b00;
-  --purple2: #bd4000;
+  --purple: #357617;
+  --purple2: #2b6012;
   --text: #122039;
   --muted: #5c6573;
   color: var(--text);
@@ -14,7 +15,7 @@ body.event-desk {
   font-size: 16px;
   line-height: 1.5;
 }
-.event-desk .event-desk-shell { background: #fff; }
+.event-desk .event-desk-shell { background: #f7f9fc; }
 .event-desk .event-desk-screen {
   width: min(100%, 1120px);
   min-height: calc(100% - 80px);
@@ -24,21 +25,21 @@ body.event-desk {
 .desk-header { position: sticky; top: 0; z-index: 20; background: #0b1e39; color: #fff; padding-top: env(safe-area-inset-top); }
 .desk-header-inner { display: flex; align-items: center; gap: 32px; min-height: 80px; max-width: 1120px; padding: 0 28px; margin: auto; }
 .desk-brand { display: flex; align-items: center; gap: 16px; padding: 0; border: 0; background: none; color: #fff; cursor: pointer; text-align: left; flex-shrink: 0; }
-.desk-brand strong { font: 700 34px/1 Georgia, "Times New Roman", serif; letter-spacing: -.04em; }
+.desk-brand strong { font: 700 34px/1 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.04em; }
 .desk-brand > span { border-left: 1px solid #ffffff60; padding-left: 16px; font-size: 11px; line-height: 1.55; letter-spacing: .12em; text-transform: uppercase; }
 .desk-desktop-nav { display: flex; align-self: stretch; gap: 24px; margin-left: auto; }
 .desk-desktop-nav button { position: relative; padding: 0 3px; border: 0; background: none; color: #ced6e3; font-size: 14px; font-weight: 550; cursor: pointer; }
 .desk-desktop-nav button.active { color: #fff; }
-.desk-desktop-nav button.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 3px; background: #ff711c; }
+.desk-desktop-nav button.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: 14px; height: 3px; background: #95e900; }
 .desk-account { display: grid; place-items: center; flex: 0 0 44px; height: 44px; margin-left: auto; border: 1px solid #ffffff50; border-radius: 50%; background: #ffffff0b; color: #fff; cursor: pointer; }
 .desk-account svg { width: 21px; height: 21px; }
 .desk-page-heading { display: flex; justify-content: space-between; align-items: center; gap: 24px; margin-bottom: 32px; }
-.desk-page-heading h1 { font: 700 42px/1.15 Georgia, "Times New Roman", serif; letter-spacing: -.035em; margin: 0 0 7px; color: #0b1e39; }
+.desk-page-heading h1 { font: 700 42px/1.15 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.035em; margin: 0 0 7px; color: #0b1e39; }
 .desk-page-heading p { margin: 0; color: var(--muted); font-size: 16px; }
 .desk-heading-actions { display: flex; gap: 10px; flex-shrink: 0; }
 .event-desk :is(.primary, .secondary, .danger, .desk-navy-button) { display: inline-flex; align-items: center; justify-content: center; gap: 7px; min-height: 44px; padding: 10px 16px; border-radius: 7px; font-family: inherit; font-size: 14px; line-height: 1.4; font-weight: 650; letter-spacing: 0; text-decoration: none; box-shadow: none; cursor: pointer; }
-.event-desk .primary { color: #fff; border: 1px solid #d94b00; background: #d94b00; }
-.event-desk .primary:hover { background: #bd4000; border-color: #bd4000; }
+.event-desk .primary { color: #102033; border: 1px solid #95e900; background: #95e900; }
+.event-desk .primary:hover { background: #80cf00; border-color: #80cf00; }
 .event-desk .secondary { color: #122039; border: 1px solid #abb3c0; background: #fff; }
 .event-desk .secondary:hover { background: #f2f4f7; }
 .event-desk .danger { color: #a12a31; background: #fff4f4; border: 1px solid #e6b7bc; }
@@ -46,25 +47,25 @@ body.event-desk {
 .desk-next { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 22px 24px; margin-bottom: 34px; border: 1px solid #dedfe3; border-radius: 10px; background: #f7f7f6; }
 .desk-next > div { display: flex; align-items: center; gap: 20px; min-width: 0; }
 .desk-next > div > span:last-child { min-width: 0; }
-.desk-next h2 { font: 700 24px/1.25 Georgia, "Times New Roman", serif; margin: 3px 0; overflow-wrap: anywhere; }
+.desk-next h2 { font: 700 24px/1.25 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; margin: 3px 0; overflow-wrap: anywhere; }
 .desk-next p { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
 .desk-next > div > span > small { color: #5c6573; font-size: 12px; font-weight: 650; }
-.desk-resume > div > svg { width: 32px; height: 32px; flex-shrink: 0; color: #d94b00; }
+.desk-resume > div > svg { width: 32px; height: 32px; flex-shrink: 0; color: #95e900; }
 .desk-date { display: flex; flex: 0 0 52px; flex-direction: column; align-items: center; justify-content: center; min-width: 44px; color: #0b1e39; text-align: center; }
 .desk-date small { display: block; font-size: 12px; line-height: 1.3; font-weight: 700; text-transform: uppercase; }
-.desk-date strong { display: block; font: 700 30px/1.1 Georgia, "Times New Roman", serif; }
+.desk-date strong { display: block; font: 700 30px/1.1 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; }
 .desk-date svg { width: 24px; height: 24px; color: #697587; }
 .desk-next .desk-date { border-right: 1px solid #d7d9df; padding-right: 20px; min-width: 76px; }
 .desk-next .desk-date strong { font-size: 37px; }
 .desk-columns { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 36px; align-items: start; }
 .desk-events { min-width: 0; }
 .desk-section-heading { display: flex; justify-content: space-between; align-items: center; gap: 15px; margin-bottom: 12px; }
-.desk-section-heading h2 { margin: 0; font: 700 28px/1.25 Georgia, "Times New Roman", serif; letter-spacing: -.025em; }
+.desk-section-heading h2 { margin: 0; font: 700 28px/1.25 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.025em; }
 .desk-refresh { display: inline-flex; align-items: center; justify-content: center; gap: 6px; min-height: 44px; padding: 8px; border: 0; border-radius: 6px; background: transparent; color: #596576; font-size: 14px; cursor: pointer; }
 .desk-refresh svg { width: 17px; height: 17px; }
 .desk-filters { display: flex; gap: 10px; border-bottom: 1px solid #dce0e6; padding-bottom: 10px; }
 .desk-filters button { min-height: 42px; border: 0; border-bottom: 2px solid transparent; border-radius: 5px 5px 0 0; padding: 8px 14px; color: #626a77; background: none; font-size: 14px; font-weight: 600; cursor: pointer; }
-.desk-filters button[aria-pressed="true"] { border-bottom-color: #d94b00; background: #fff2e8; color: #122039; }
+.desk-filters button[aria-pressed="true"] { border-bottom-color: #95e900; background: #e8f6d4; color: #122039; }
 .desk-list-head { display: flex; justify-content: space-between; padding: 14px 16px 10px; border-bottom: 1px solid #dce0e6; color: #596576; font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
 .desk-list-head span:last-child { width: 180px; }
 .desk-record { border-bottom: 1px solid #dce0e6; }
@@ -87,7 +88,7 @@ body.event-desk {
 .desk-empty p { max-width: 370px; margin: auto; color: #5c6573; font-size: 14px; line-height: 1.6; }
 .desk-sidebar { border-left: 1px solid #dce0e6; padding-left: 28px; min-width: 0; }
 .desk-sidebar-section { border-bottom: 1px solid #dce0e6; padding-bottom: 24px; margin-bottom: 24px; }
-.desk-sidebar h2 { margin: 0 0 18px; font: 700 22px/1.25 Georgia, "Times New Roman", serif; letter-spacing: -.02em; }
+.desk-sidebar h2 { margin: 0 0 18px; font: 700 22px/1.25 "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; letter-spacing: -.02em; }
 .desk-sidebar-note, .desk-staff p { font-size: 14px; line-height: 1.6; color: #5c6573; }
 .event-desk .desk-incoming { padding: 0; margin: 0 0 20px; border: 0; border-radius: 0; background: transparent; }
 .desk-incoming > div:first-child { display: flex; gap: 11px; }
@@ -111,10 +112,10 @@ body.event-desk {
 .desk-tools small { display: block; font-size: 12px; margin-top: 2px; color: #5c6573; }
 .desk-event-nav { display: flex; gap: 10px; margin-bottom: 25px; border-bottom: 1px solid #dce0e6; padding-bottom: 12px; }
 .desk-event-nav button { min-height: 42px; border: 0; border-radius: 6px; padding: 9px 12px; background: #f2f4f7; color: #35475e; font-size: 14px; cursor: pointer; }
-.desk-event-nav button[aria-current] { background: #fff0e4; color: #a63b02; }
+.desk-event-nav button[aria-current] { background: #eaf6de; color: #35671b; }
 .event-desk :is(.card, .menu-card, .list-row, .event-tools, .setup-roster, .staff-role, .staff-current, .setup-pending) { background: #fff; border-color: #dce0e6; border-radius: 9px; box-shadow: none; color: #122039; }
 .event-desk :is(.hero p, .form-note, .setup-fields .field small, .list-row small, .menu-card small, .staff-role small, .setup-pending small) { color: #5c6573; }
-.event-desk .screen:not(.arena-screen) .topbar h1 { font-family: Georgia, "Times New Roman", serif; font-size: 30px; color: #0b1e39; }
+.event-desk .screen:not(.arena-screen) .topbar h1 { font-family: "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; font-size: 30px; color: #0b1e39; }
 .event-desk .icon-btn { background: #f5f6f8; border-color: #dce0e6; color: #35475e; border-radius: 7px; }
 .event-desk :is(.field label, .setup-fields legend) { color: #445269; font-size: 14px; }
 .event-desk :is(.field input, .field select, .setup-full textarea, #modal input, #modal select, #modal textarea) { background-color: #fff; color: #122039; border-color: #b7bfca; border-radius: 7px; font-size: 16px; }
@@ -122,18 +123,18 @@ body.event-desk {
 .event-desk input::placeholder, .event-desk textarea::placeholder { color: #6d7786; }
 .event-desk :is(.setup-pending p, .staff-options summary, .companion-return) { color: #294667; }
 .event-desk .event-command-hero { border-color: #dce0e6; background: #f7f7f6; padding: 24px; border-radius: 10px; box-shadow: none; }
-.event-desk .event-command-hero h2 { font-family: Georgia, "Times New Roman", serif; color: #0b1e39; }
-.event-desk .event-publication { color: #58677a; border-left-color: #d94b00; }
+.event-desk .event-command-hero h2 { font-family: "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; color: #0b1e39; }
+.event-desk .event-publication { color: #58677a; border-left-color: #95e900; }
 .event-desk .event-next-action { border-color: #dce0e6; }
 .event-desk :is(.setup-step, .setup-step.current) { background: #fff; border-color: #dce0e6; color: #122039; border-radius: 8px; }
-.event-desk .setup-step.current { background: #fff4eb; border-color: #e8b691; }
+.event-desk .setup-step.current { background: #f2f9e8; border-color: #b9d59a; }
 .event-desk .setup-step i { border-color: #dce0e6; background: #f0f2f5; color: #57677a; }
 .event-desk .setup-step.done i { background: #e5f3e6; color: #285e30; border-color: #c4ddc8; }
 .event-desk :is(.setup-step small, .readiness-head p) { color: #5c6573; }
 .event-desk :is(.setup-step b, .event-tools summary) { color: #35475e; }
 .event-desk .event-tools button { background: #f5f6f8; border-color: #dce0e6; color: #35475e; border-radius: 7px; }
 .event-desk .readiness-bar { background: #e8ebef; }
-.event-desk .readiness-bar span { background: #d94b00; }
+.event-desk .readiness-bar span { background: #95e900; }
 .event-desk .status { border-color: #d2d8e1; background: #f2f4f7; color: #445269; font-size: 12px; }
 .event-desk .status.good { color: #285e30; background: #edf6ed; border-color: #c7ddc9; }
 .event-desk .status.warn { color: #805213; background: #fff5e2; border-color: #e6d6b2; }
@@ -143,12 +144,12 @@ body.event-desk {
 .event-desk .form-error, .event-desk .desk-error { color: #a33132; }
 .event-desk .desk-error { font-size: 14px; background: #fff5f2; padding: 12px; border-radius: 6px; }
 .event-desk .modal-card { background: #fff; border: 1px solid #dce0e6; border-radius: 12px; color: #122039; }
-.event-desk .modal-card h2 { font-family: Georgia, "Times New Roman", serif; font-size: 26px; }
+.event-desk .modal-card h2 { font-family: "PBN Controller Display", ui-sans-serif, system-ui, sans-serif; font-size: 26px; }
 .event-desk .modal-card .close { color: #35475e; background: #f0f2f5; }
 .event-desk .clock-options button, .event-desk .clock-default { color: #35475e; background: #f0f2f5; border-color: #dce0e6; }
 .event-desk .toast { background: #0b1e39; border-color: #354b69; color: #fff; border-radius: 9px; }
-.event-desk :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #c34b0a; outline-offset: 3px; }
-.event-desk .screen:not(.arena-screen) button:focus-visible { outline-color: #c34b0a; }
+.event-desk :is(button, a, input, select, textarea, summary):focus-visible { outline: 2px solid #326c1d; outline-offset: 3px; }
+.event-desk .screen:not(.arena-screen) button:focus-visible { outline-color: #326c1d; }
 .desk-bottom-nav { display: none; }
 .event-desk .deleted-listings { margin-top: 20px; font-size: 14px; color: #5c6573; }
 .event-desk .deleted-listings summary { cursor: pointer; min-height: 44px; padding: 10px 0; }
@@ -202,10 +203,135 @@ body.event-desk {
   .desk-bottom-nav button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 0 3px; color: #526174; font-size: 11px; }
   .desk-bottom-nav button svg { width: 22px; height: 22px; }
   .desk-bottom-nav button span { font-size: 11px; margin: 0; }
-  .desk-bottom-nav button.active { color: #bc4100; }
+  .desk-bottom-nav button.active { color: #2f6b16; }
   .desk-event-nav { gap: 6px; }
   .desk-event-nav button { padding: 9px 10px; font-size: 13px; }
   .event-desk .screen:not(.arena-screen) .topbar h1 { font-size: 28px; }
+}
+/* Game Time identity and the shared calendar workspace. */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.desk-header-inner { min-height: 96px; }
+.desk-brand { flex-direction: column; gap: 3px; padding: 8px 0; }
+.desk-brand > .desk-logo-art { position: relative; display: block; width: 164px; aspect-ratio: 1065 / 393; padding: 0; border: 0; overflow: hidden; }
+.desk-logo-art img { position: absolute; width: 101.408451%; height: auto; max-width: none; left: -1.126761%; top: -80.152672%; mix-blend-mode: screen; }
+.desk-brand > .desk-controller-word { border: 0; padding: 0 0 0 .25em; font: 650 11px/1.4 ui-sans-serif, system-ui, sans-serif; letter-spacing: .3em; text-transform: uppercase; }
+.desk-overview { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 18px; margin-bottom: 30px; }
+.desk-page-heading { margin: 0; align-self: center; }
+.desk-page-heading h1 { font-size: 42px; margin: 0; font-style: italic; line-height: 1; text-transform: uppercase; letter-spacing: .01em; }
+.desk-heading-actions { grid-column: 2; grid-row: 1; flex-direction: row; }
+.desk-heading-actions svg { width: 20px; height: 20px; flex-shrink: 0; }
+.desk-next.desk-resume { grid-column: 1 / -1; grid-row: 2; min-height: 78px; margin: 0; padding: 14px 18px; border-color: #0b1e39; background: #0b1e39; color: #fff; border-radius: 10px; }
+.desk-resume > div { gap: 12px; }
+.desk-match-marker { width: 5px; height: 42px; border-radius: 4px; background: #95e900; flex-shrink: 0; }
+.desk-resume > div > span > small { color: #c0cbd9; font-size: 11px; text-transform: uppercase; font-weight: 750; letter-spacing: .07em; }
+.desk-resume h2 { margin: 4px 0 0; font: 750 18px/1.3 ui-sans-serif, system-ui, sans-serif; color: #fff; }
+.event-desk .desk-resume .desk-navy-button { min-width: 76px; width: auto; padding: 8px 0 8px 16px; border: 0; border-left: 1px solid #ffffff4a; border-radius: 0; background: none; color: #a0ee29; font-size: 16px; }
+.desk-primary { min-width: 0; }
+.desk-section-heading h2 { font-style: italic; font-size: 30px; text-transform: uppercase; letter-spacing: .015em; }
+.desk-filters { gap: 8px; padding: 0; margin: 0 0 14px; border: 0; flex-wrap: wrap; }
+.desk-filters button { min-height: 40px; border: 1px solid #d9dfe8; border-radius: 8px; padding: 8px 17px; background: #f8fafc; font-size: 14px; }
+.desk-filters button[aria-pressed="true"] { border-color: #cae9aa; background: #d7f3ac; color: #17311b; }
+.desk-event-list { display: grid; gap: 10px; }
+.desk-record, .desk-agenda-record { position: relative; overflow: hidden; border: 1px solid #dbe2eb; border-left: 4px solid #8bda18; border-radius: 10px; background: #fff; box-shadow: 0 2px 5px #10203a06; }
+.event-desk .desk-event-row { min-height: 84px; padding: 14px 15px; gap: 14px; background: #fff; text-decoration: none; }
+.desk-event-row .desk-date { padding: 5px 6px; min-width: 42px; background: #f0f3f7; border-radius: 7px; }
+.desk-date strong { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 26px; font-weight: 800; }
+.desk-date small { font-size: 11px; }
+.desk-event-meta { width: auto; flex-direction: column; align-items: flex-end; gap: 6px; }
+.desk-badge { font-size: 12px; }
+.desk-badge.pending { background: #edf1f7; color: #42546b; }
+.desk-badge.published { background: #e2f5c9; color: #2c5c20; }
+.desk-row-label { font-size: 12px; }
+.desk-sidebar h2 { font-family: ui-sans-serif, system-ui, sans-serif; font-size: 17px; font-weight: 750; }
+.desk-sidebar { padding-left: 24px; }
+.desk-tools > :is(button, a):not(.desk-text-link) { min-height: 60px; }
+.desk-tools .desk-text-link { min-height: 44px; font-size: 14px; }
+.event-desk .screen:not(.arena-screen) .topbar h1, .event-desk .event-command-hero h2, .event-desk .modal-card h2 { font-style: italic; text-transform: uppercase; letter-spacing: .01em; }
+.desk-calendar { margin-bottom: 30px; }
+.desk-calendar .desk-section-heading { gap: 12px; }
+.desk-view-switch { display: flex; padding: 3px; border: 1px solid #d6dee8; background: #f3f6fa; border-radius: 8px; flex-shrink: 0; }
+.desk-view-switch button { min-height: 36px; padding: 6px 12px; border: 0; border-radius: 5px; background: none; color: #536177; font-size: 13px; font-weight: 650; cursor: pointer; }
+.desk-view-switch button[aria-pressed="true"] { background: #0b1e39; color: #fff; }
+.desk-calendar-toolbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin: 0 0 14px; }
+.desk-month { min-width: 0; }
+.desk-month select { max-width: 100%; min-height: 44px; padding: 7px 24px 7px 0; border: 0; border-radius: 0; color: #122039; background-color: transparent; font: 650 16px/1.4 ui-sans-serif, system-ui, sans-serif; appearance: none; background-image: linear-gradient(45deg, transparent 50%, #516178 50%), linear-gradient(135deg, #516178 50%, transparent 50%); background-position: right 10px center, right 5px center; background-size: 5px 5px; background-repeat: no-repeat; }
+.desk-day-navigation { display: flex; gap: 3px; flex-shrink: 0; }
+.desk-day-navigation button { display: grid; place-items: center; min-width: 36px; min-height: 44px; padding: 6px; border: 0; border-radius: 7px; background: none; color: #536177; font-size: 12px; font-weight: 650; cursor: pointer; }
+.desk-day-navigation button:hover { background: #eaf0f6; }
+.desk-day-navigation svg { width: 19px; height: 19px; }
+.desk-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.desk-days button { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; min-height: 80px; padding: 10px 5px 8px; border: 1px solid transparent; border-radius: 10px; background: #ebf0f6; color: #1b2d46; cursor: pointer; }
+.desk-days button > span { font-size: 13px; }
+.desk-days button > strong { font: 750 25px/1.05 ui-sans-serif, system-ui, sans-serif; }
+.desk-days button > i { display: block; width: 5px; height: 5px; border-radius: 50%; background: transparent; }
+.desk-days button > i.has-events { background: #6f7d8f; }
+.desk-days button[aria-pressed="true"] { background: #95e900; color: #0b1e39; }
+.desk-days button[aria-pressed="true"] > i.has-events { background: #0b1e39; }
+.desk-days button[aria-current="date"]:not([aria-pressed="true"]) { border-color: #6b9b40; }
+.desk-agenda-heading { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; margin: 4px 0 10px; }
+.desk-agenda-heading h3 { margin: 0; color: #536177; font-size: 13px; font-weight: 600; }
+.desk-agenda-heading > span { color: #65748a; font-size: 12px; white-space: nowrap; }
+.desk-agenda { display: grid; gap: 10px; }
+.desk-agenda-empty { padding: 20px 16px; border: 1px dashed #d2dce8; border-radius: 10px; color: #536177; text-align: center; }
+.desk-agenda-empty strong { color: #3f5067; font-size: 14px; }
+.desk-agenda-empty p { margin: 5px 0 0; font-size: 13px; line-height: 1.5; }
+@media (max-width: 900px) {
+  .desk-calendar .desk-section-heading { flex-wrap: wrap; }
+}
+@media (max-width: 700px) {
+  .desk-header-inner { display: grid; grid-template-columns: 40px minmax(0, 1fr) 40px; min-height: 86px; padding: 0 18px; gap: 8px; }
+  .desk-brand { grid-column: 2; justify-self: center; padding: 7px 0; gap: 3px; }
+  .desk-brand > .desk-logo-art { width: 154px; }
+  .desk-brand > .desk-controller-word { font-size: 10px; }
+  .desk-account { grid-column: 3; margin: 0; width: 38px; height: 38px; }
+  .event-desk .event-desk-screen { padding: 22px 16px calc(90px + env(safe-area-inset-bottom)); }
+  .desk-overview { display: flex; flex-direction: column; gap: 16px; margin-bottom: 24px; }
+  .desk-page-heading { width: 100%; }
+  .desk-page-heading h1 { font-size: 34px; }
+  .desk-heading-actions { width: 100%; gap: 10px; }
+  .event-desk .desk-heading-actions > * { min-height: 44px; padding: 10px 9px; font-size: 14px; }
+  .desk-heading-actions svg { width: 18px; height: 18px; }
+  .desk-next.desk-resume { width: 100%; min-height: 72px; flex-wrap: nowrap; padding: 12px; gap: 10px; }
+  .desk-resume > div { gap: 10px; }
+  .desk-resume h2 { font-size: 16px; }
+  .desk-resume > div > span > small { font-size: 10px; }
+  .event-desk .desk-resume .desk-navy-button { min-width: 62px; font-size: 14px; padding-left: 12px; }
+  .desk-match-marker { width: 4px; height: 38px; }
+  .desk-columns { gap: 22px; }
+  .desk-section-heading h2 { font-size: 28px; }
+  .desk-calendar .desk-section-heading { flex-wrap: nowrap; }
+  .desk-view-switch button { min-height: 34px; padding: 6px 9px; font-size: 12px; }
+  .desk-calendar { margin-bottom: 26px; }
+  .desk-month select { font-size: 15px; }
+  .desk-calendar-toolbar { gap: 4px; margin-bottom: 10px; }
+  .desk-day-navigation button { min-width: 30px; }
+  .desk-days { gap: 7px; }
+  .desk-days button { min-height: 72px; padding-top: 8px; }
+  .event-desk .desk-event-row { grid-template-columns: 40px minmax(0, 1fr) auto; gap: 10px; padding: 12px 10px; min-height: 80px; }
+  .desk-event-name > strong { font-size: 15px; }
+  .event-desk .desk-event-name > small { font-size: 12px; line-height: 1.5; }
+  .desk-date strong { font-size: 24px; }
+  .desk-row-label { display: none; }
+  .desk-agenda-record .desk-row-label { display: block; }
+  .desk-sidebar { padding: 0; border: 0; }
+  .desk-tools { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; padding-bottom: 0; }
+  .desk-tools h2 { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+  .desk-tools > :is(button, a):not(.desk-text-link) { min-height: 48px; border: 1px solid #d6dfe9; border-radius: 8px; padding: 10px; background: #fff; gap: 8px; }
+  .desk-tools small { display: none; }
+  .desk-tools .desk-challenges-link { grid-column: 1 / -1; }
+  .desk-tools .desk-text-link { grid-column: 1 / -1; justify-content: center; font-size: 13px; }
+  .desk-connection:not(.needs-update) { display: none; }
+  .desk-bottom-nav button.active { color: #326516; font-weight: 650; }
+  .desk-bottom-nav button.active::after { content: ""; width: 32px; height: 3px; background: #95e900; border-radius: 3px; }
+}
+@media (max-width: 360px) {
+  .desk-calendar .desk-section-heading { flex-wrap: wrap; }
+  .desk-view-switch { margin-left: auto; }
+  .desk-month select { font-size: 14px; }
+  .event-desk .desk-heading-actions > * { font-size: 13px; }
+  .desk-heading-actions svg { width: 16px; height: 16px; }
+  .desk-agenda-record .desk-event-row { grid-template-columns: 34px minmax(0, 1fr); }
+  .desk-agenda-record .desk-event-meta { grid-column: 2; flex-direction: row; align-items: center; justify-content: space-between; }
 }
 @media (prefers-reduced-motion: reduce) {
   .event-desk *, .event-desk *::before, .event-desk *::after { scroll-behavior: auto; transition: none; animation: none; }

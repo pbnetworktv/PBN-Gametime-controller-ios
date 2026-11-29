@@ -16,7 +16,8 @@ import { createPbnRequest } from "./companion-api.js";
 import { controllerEventFromLink } from "./controller-handoff.js";
 import { staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
-import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime } from "./companion-home.js";
+import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems } from "./companion-home.js";
+import { calendarDate, calendarToday, calendarMonthDate, initialCalendarDate, shiftCalendarDay, shiftCalendarMonth } from "./desk-calendar.js";
 import { eventListingControls } from "./event-listing-controls.js";
 import { tournamentPairings, scheduleTournament } from "./tournament-schedule.js";
 import { completedMatches, nextEventMatch, eventStandings } from "./event-progress.js";
@@ -190,6 +191,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let accountGeneration = 0;
   let remoteEventsLoading = false;
   let deskFilter = "all";
+  let deskCalendar = { selectedDate: null, mode: "calendar" };
   let remoteEventsError = "";
   let pendingEventId = null;
   let openingEventId = null;
@@ -429,6 +431,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     remoteEventsError = "";
     remoteEventsLoading = false;
     deskFilter = "all";
+    deskCalendar = { selectedDate: null, mode: "calendar" };
   }
   function escapeHtml(value) {
     return String(value ?? "").replace(/[&<>"']/g, (character) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#039;" })[character]);
@@ -811,7 +814,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function renderCommandHome() {
     const view = state.route === "event-library" ? "events" : state.route === "scrimmage-library" ? "scrimmages" : "dashboard";
-    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter }), "command-home", "command-screen");
+    if (!calendarDate(deskCalendar.selectedDate)) deskCalendar.selectedDate = initialCalendarDate(deskScheduleItems(state));
+    const sameView = app.querySelector("[data-desk-view]")?.dataset.deskView === view;
+    const scroll = sameView ? app.querySelector(".app-shell")?.scrollTop || 0 : 0;
+    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter, calendar: deskCalendar }), "command-home", "command-screen");
+    if (scroll && app.querySelector(".app-shell")) app.querySelector(".app-shell").scrollTop = scroll;
   }
   function renderSavedSession(eventId, workspace) {
     const session = workspace.session || {};
@@ -821,10 +828,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const details = match ? `${match.leftTeam} ${match.leftScore} – ${match.rightScore} ${match.rightTeam} · ${formatMs(controller.gameMs)} remaining` : [workspace.event.date, workspace.event.venue].filter(Boolean).join(" · ");
     return deskEventRow({ event: { ...workspace.event, name: session.label || workspace.event.name }, attributes: `data-action="resume-saved-session" data-event-id="${escapeHtml(eventId)}"`, details: match ? details : [deskDate(workspace.event)?.label, deskTime(workspace.event.startTime), workspace.event.venue].filter(Boolean).join(" · "), label: match ? "Resume" : "Continue setup", note: label + (controller?.phase?.endsWith("PAUSED") ? " · Paused" : "") });
   }
-  function renderRemoteEventSummary(event) {
+  function renderRemoteEventSummary(event, label = "Manage") {
     const settings = state.eventWorkspaces?.[event.id]?.event?.controllerSettings;
     const details = !eventSettingsLocked(event) && settings ? settings : event;
-    return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label: "Manage" });
+    return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label });
   }
   function renderLeagues() {
     page(`${topbar("My Leagues", "login")}<section class="card hero"><span class="eyebrow">CURRENT ORGANIZATION</span><h2>${state.league.name}</h2><p>${state.league.season} · one event ready for testing</p><button class="primary wide" data-route="league-home">OPEN LEAGUE</button></section><div class="section-title"><h2>Other leagues</h2></div><div class="card empty">Connect the PBN backend to load additional organizations.</div>`, null);
@@ -2677,10 +2684,21 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const selected = (state.remoteEvents || []).find((item) => item.id === button.dataset.eventId);
       if (!selected) return toast("That PBN event is no longer available.");
       void activateRemoteEvent(selected);
+    } else if (action === "desk-calendar-date" || action === "desk-calendar-today" || action === "desk-calendar-shift") {
+      if (action === "desk-calendar-today") deskCalendar.selectedDate = calendarToday();
+      else if (action === "desk-calendar-date" && calendarDate(button.dataset.date)) deskCalendar.selectedDate = button.dataset.date;
+      else if (action === "desk-calendar-shift" && [-5, 5].includes(Number(button.dataset.days))) deskCalendar.selectedDate = deskCalendar.mode === "list" ? shiftCalendarMonth(deskCalendar.selectedDate, Math.sign(Number(button.dataset.days))) : shiftCalendarDay(deskCalendar.selectedDate, Number(button.dataset.days));
+      renderCommandHome();
+      const focus = action === "desk-calendar-today" ? '[data-action="desk-calendar-today"]' : action === "desk-calendar-shift" ? `[data-action="desk-calendar-shift"][data-days="${Number(button.dataset.days)}"]` : `[data-action="desk-calendar-date"][data-date="${deskCalendar.selectedDate}"]`;
+      app.querySelector(focus)?.focus({ preventScroll: true });
+    } else if (action === "desk-calendar-mode") {
+      deskCalendar.mode = button.dataset.mode === "list" ? "list" : "calendar";
+      renderCommandHome();
+      app.querySelector(`[data-action="desk-calendar-mode"][data-mode="${deskCalendar.mode}"]`)?.focus({ preventScroll: true });
     } else if (action === "filter-desk-events") {
       deskFilter = ["all", "published", "drafts"].includes(button.dataset.filter) ? button.dataset.filter : "all";
       renderCommandHome();
-      document.querySelector(`.desk-filters [data-filter="${deskFilter}"]`)?.focus();
+      app.querySelector(`.desk-filters [data-filter="${deskFilter}"]`)?.focus({ preventScroll: true });
     } else if (action === "refresh-events") void refreshRemoteEvents();
     else if (action === "manage-listing") showListingAction(button.dataset.eventId, button.dataset.listingAction);
     else if (action === "confirm-listing-action") void changeListingVisibility(button.dataset.eventId, button.dataset.listingAction, button.dataset.expectedVisibility);
@@ -2788,6 +2806,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "team-detail") toast("Roster details belong to the future player app.");
   });
   document.addEventListener("change", (event) => {
+    if (event.target.matches("[data-desk-month]")) {
+      if (!state.authenticated || !ndaApproved) return;
+      const date = calendarMonthDate(event.target.value, Number(deskCalendar.selectedDate?.slice(8) || 1));
+      if (date) deskCalendar.selectedDate = date;
+      renderCommandHome();
+      app.querySelector("[data-desk-month]")?.focus({ preventScroll: true });
+      return;
+    }
     if(event.target.id==='drawDivision') {
       modalBody.dataset.drawDivision=event.target.value;
       const division=state.divisions.find(d=>d.id===event.target.value);

@@ -2,8 +2,12 @@
   "appId": "tv.pbnetwork.gametimecontroller",
   "appName": "PBN Game Time Controller",
   "webDir": "www",
+  "backgroundColor": "#0b1e39",
   "ios": {
-    "contentInset": "always",
+    "contentInset": "never",
     "preferredContentMode": "mobile"
+  },
+  "plugins": {
+    "SystemBars": { "style": "DARK" }
   }
 }
