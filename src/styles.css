@@ -346,3 +346,5 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 .publication-layouts { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
 .publication-layouts img { width:100%; aspect-ratio:4/3; object-fit:contain; border-radius:10px; }
 @media (prefers-reduced-motion:reduce) { .arena-scoreboard.is-swapping .arena-team { opacity:1; } }
+
+.registration-division{border:1px solid #493257;border-radius:14px;padding:15px;margin:15px 0}.registration-division legend{padding:0 8px;color:#d3a1ef}.registration-setup h3{margin-top:20px}
