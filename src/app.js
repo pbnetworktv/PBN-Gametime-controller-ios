@@ -1,5 +1,6 @@
 import { registrationFields, readRegistrationFields, defaultRegistrationProfile, newRegistrationDivision } from './tournament-registration.js';
 import {mountNdaGate} from "./nda-ui.js";
+import {showAccessLoading} from "./access-loading.js";
 import { App } from "@capacitor/app";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { PBNControllerAudio } from "@pbnetwork/controller-audio";
@@ -37,18 +38,26 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   const BREAK_OPTIONS = [["", "No required break"], ["Lunch", "Lunch break"], ["Field maintenance", "Field maintenance"], ["Scheduled break", "Scheduled break"]];
   const $ = (selector) => document.querySelector(selector);
   const app = $("#app");
+  let startupLoading = true, restoringSession = null, startupProgress = .08, startupMessage = 'Restoring your sign-in…';
+  let staffInviteOpening = null, launchLinkReady = Promise.resolve();
+  function controllerLoading(message = startupMessage, progress = startupProgress) {
+    startupMessage = message; startupProgress = progress;
+    showAccessLoading(app, {product:'controller', message, progress});
+  }
   let ndaApproved=false,ndaGatePromise=null,ndaDestroy=null;
   async function ensureControllerNda(){
     if(ndaGatePromise)return ndaGatePromise;
+    const generation=accountGeneration;
     ndaApproved=false;staffAuthReady=false;
     if(modal.open)modal.close();
     ndaGatePromise=(async()=>{
      const session=await readSecureSession();
      return new Promise(resolve=>{
       ndaDestroy=mountNdaGate(app,{
+        product:'controller',
         request:(path,options)=>authRequest(path,options,session?.token),
-        onAccepted:()=>{ndaApproved=true;ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;resolve(true);},
-        onDeclined:async()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;await signOut();resolve(false);}
+        onAccepted:()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation!==accountGeneration){resolve(false);return;}ndaApproved=true;controllerLoading('Preparing your Controller…',.4);resolve(true);},
+        onDeclined:async()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation===accountGeneration)await signOut();resolve(false);}
       });
      });
     })();
@@ -478,6 +487,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   const authRequest = createPbnRequest({ origin: authApiOrigin, nativeHttp: Capacitor.getPlatform() === "ios" ? (options) => CapacitorHttp.request(options) : null });
   const hasMemberSession = (session) => !!session?.user?.id && (!!session.token || isHostedController());
   async function acceptAuthSession(session) {
+    startupLoading = true;
+    controllerLoading('Connecting your account…',.18);
     sessionStorage.removeItem("pbn-controller-signed-out");
     await writeSecureSession(session);
     selectMemberWorkspace(session.user);
@@ -486,14 +497,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     state.member = session.user;
     state.operator = { name: session.user.screenName || session.user.firstName || session.user.email, role: "PBN Member" };
     state.route = "command-home";
-    if(!await ensureControllerNda())return;
-    await loadRemoteEvents(session.token);
-    staffAuthReady = true;
-    void loadStaffMine();
-    if (resumeStaffInvite()) return;
-    save();
-    render();
-    void resumeEventHandoff();
+    try { await prepareControllerEntry(session.token); save(); }
+    finally { startupLoading = false; render(); }
   }
   const officialSetup = createOfficialSetup({
     modal, body: modalBody, origin: authApiOrigin,
@@ -563,7 +568,42 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (state.route === "command-home" && !modal.open) renderCommandHome();
     if (refreshed && pendingEventId) void resumeEventHandoff();
   }
-  async function restoreAuthSession() {
+  function restoreAuthSession() {
+    if (restoringSession) return restoringSession;
+    startupLoading = true;
+    controllerLoading('Restoring your sign-in…',.12);
+    const request = restoreAuthSessionNow().finally(() => {
+      if (restoringSession !== request) return;
+      restoringSession = null; startupLoading = false; render();
+    });
+    restoringSession = request;
+    return request;
+  }
+  async function prepareControllerEntry(token) {
+    const generation = accountGeneration;
+    if (!await ensureControllerNda() || generation !== accountGeneration) return false;
+    controllerLoading('Loading your events…',.5);
+    await loadRemoteEvents(token);
+    if (generation !== accountGeneration) return false;
+    controllerLoading('Loading your event roles…',.7);
+    await loadStaffMine();
+    if (generation !== accountGeneration) return false;
+    staffAuthReady = true;
+    controllerLoading('Preparing your destination…',.86);
+    await launchLinkReady;
+    if (resumeStaffInvite()) await staffInviteOpening;
+    else await resumeEventHandoff();
+    if (generation !== accountGeneration) return false;
+    controllerLoading('Finishing your Controller…',.96);
+    const image = app.querySelector('img');
+    let timer;
+    await Promise.race([
+      Promise.all([document.fonts?.ready, image?.decode?.().catch(() => {})]),
+      new Promise(resolve => { timer = setTimeout(resolve,8000); })
+    ]).finally(() => clearTimeout(timer));
+    return generation === accountGeneration;
+  }
+  async function restoreAuthSessionNow() {
     let saved = await readSecureSession();
     let cookieVerified = false;
     if (isHostedController() && sessionStorage.getItem("pbn-controller-signed-out") !== "1") {
@@ -588,14 +628,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       state.member = saved.user;
       state.operator = { name: saved.user.screenName || saved.user.email, role: "PBN Member" };
       if (state.route === "login") state.route = "command-home";
-      if(!await ensureControllerNda())return;
-      await loadRemoteEvents(null);
-      staffAuthReady = true;
-      void loadStaffMine();
-      if (!resumeStaffInvite()) {
-        render();
-        void resumeEventHandoff();
-      }
+      await prepareControllerEntry(null);
       return;
     }
     if (!saved?.token) {
@@ -623,8 +656,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       state.member = session.user;
       state.operator = { name: session.user.screenName || session.user.firstName || session.user.email, role: "PBN Member" };
       if (state.route === "login") state.route = "command-home";
-      if(!await ensureControllerNda())return;
-    await loadRemoteEvents(session.token);
+      if(!await prepareControllerEntry(session.token))return;
       save();
     } catch (error) {
       if (error.status === 401 && error.code === "SESSION_ENDED") {
@@ -643,13 +675,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         save();
       }
     }
-    if(state.authenticated&&!ndaApproved&&!await ensureControllerNda())return;
-    staffAuthReady = true;
-    void loadStaffMine();
-    if (!resumeStaffInvite()) {
-      render();
-      void resumeEventHandoff();
-    }
+    if(state.authenticated&&!ndaApproved)await prepareControllerEntry(saved.token);
   }
   function logStorageKey() {
     return state.ownerUserId ? EVENT_LOG_KEY + ":" + state.ownerUserId : EVENT_LOG_KEY;
@@ -728,6 +754,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return `<header class="topbar"><button class="icon-btn" data-route="${back}" aria-label="Back">&#8592;</button><h1>${escapeHtml(title)}</h1>${connectionStatusButton()}</header>`;
   }
   function page(content, active, className = "") {
+    if(startupLoading){if(!ndaGatePromise)controllerLoading();return;}
     if(state.authenticated&&!ndaApproved){if(!ndaGatePromise)void ensureControllerNda().then(ok=>{if(ok)render();});return;}
     app.innerHTML = `<div class="app-shell"><section class="screen ${className}">${className.includes("arena-screen") ? "" : connectionNotice()}${content}</section>${active ? nav(active) : ""}</div>`;
   }
@@ -753,6 +780,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     "settings": renderSettings
   };
   function render() {
+    if(startupLoading){if(!ndaGatePromise)controllerLoading();return;}
     if(state.authenticated&&!ndaApproved){if(!ndaGatePromise)void ensureControllerNda().then(ok=>{if(ok)render();});return;}
     (pageDefinitions[state.route] || renderLogin)();
   }
@@ -852,7 +880,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const { code, day } = pendingStaffInvite;
     pendingStaffInvite = null;
     route("join-staff");
-    void lookupStaffEvent(code, day);
+    staffInviteOpening = lookupStaffEvent(code, day);
     return true;
   }
   function openStaffInvite(url) {
@@ -2822,11 +2850,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (state.controller.activeAnchor.kind === "break") state.controller.breakMs = remaining;
     else state.controller.gameMs = remaining;
   }
-  app.innerHTML = `<div class="auth-loading"><div class="brand">PBN</div><p>Restoring secure session…</p></div>`;
+  controllerLoading();
   if (window.Capacitor?.isNativePlatform()) {
     void App.addListener("appUrlOpen", (event) => openStaffInvite(event.url)).catch(() => {
     });
-    void App.getLaunchUrl().then((event) => {
+    launchLinkReady = App.getLaunchUrl().then((event) => {
       if (event?.url) openStaffInvite(event.url);
     }).catch(() => {
     });

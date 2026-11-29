@@ -1,14 +1,19 @@
+import {showAccessLoading} from './access-loading.js';
 // Shared, dependency-free signing screen used by web and both applications.
-export function mountNdaGate(root, {request,onAccepted,onDeclined,guardianToken='',review=false}) {
+/** @param {HTMLElement} root
+ * @param {{request:Function,onAccepted:Function,onDeclined?:Function,onStateChange?:(state:{loading:boolean,error:string})=>void,product?:string,guardianToken?:string,review?:boolean}} options */
+export function mountNdaGate(root, {request,onAccepted,onDeclined,onStateChange=undefined,product='game-time',guardianToken='',review=false}) {
  const originalClass=root.className;
  let alive=true,busy=false,status=null,guardianMode=Boolean(guardianToken),message='';
  const el=(tag,text,attrs={})=>{const n=document.createElement(tag);if(text)n.textContent=text;Object.assign(n,attrs);return n;};
  const button=(text,run)=>{const n=el('button',text,{type:'button'});n.addEventListener('click',run);return n;};
  const api=(suffix='',body)=>request('/api/game-time/player/nda'+suffix,body===undefined?{method:'GET'}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
- function error(e){message=e?.message||'Unable to connect. Please try again.';busy=false;render();}
+ function error(e){if(!alive)return;message=e?.message||'Unable to connect. Please try again.';busy=false;render();}
  function legal(documentText){const article=el('article','',{className:'pbn-nda-document',tabIndex:0});article.setAttribute('aria-label','Complete non-disclosure agreement');for(const line of documentText.split('\n')){if(!line.trim())continue;const heading=/^(#{1,3})\s+/.exec(line);const n=el(heading?'h3':'p',line.replace(/^#{1,3}\s+/,'').replaceAll('**',''));article.append(n);}return article;}
  function render(){
-  if(!alive)return;root.replaceChildren();root.className='pbn-nda';
+  if(!alive)return;
+  if(!status){root.className=originalClass;showAccessLoading(root,{product,message:'Checking your account…',progress:.26,error:busy?'':message,retry:!busy,decline:!busy&&Boolean(onDeclined)},()=>void load(),onDeclined);return;}
+  root.replaceChildren();root.className='pbn-nda';
   const style=el('style',`@font-face{font-family:"PBN NDA Display";src:url('/nda-brand/display.ttf') format('truetype');font-style:normal;font-weight:700;font-display:swap}
 @font-face{font-family:"PBN NDA Body";src:url('/nda-brand/body.ttf') format('truetype');font-style:normal;font-weight:400 700;font-display:swap}
 .pbn-nda{position:relative;min-height:100%;box-sizing:border-box;background:radial-gradient(ellipse at 50% 0,rgba(38,120,255,.12),transparent 50%),#091522;color:#e9f2ff;font-family:var(--font-body,"PBN NDA Body"),system-ui,sans-serif;font-size:16px;line-height:1.5;padding:max(24px,env(safe-area-inset-top)) 20px max(32px,env(safe-area-inset-bottom));overflow:auto;isolation:isolate;color-scheme:dark}
@@ -83,6 +88,6 @@ export function mountNdaGate(root, {request,onAccepted,onDeclined,guardianToken=
   if(onDeclined)section.append(button('Decline & sign out',onDeclined));
   const help=el('a','Account support',{href:'mailto:team@pbnetwork.tv',target:'_blank',rel:'noopener noreferrer'});section.append(help);
  }
- async function load(){busy=true;render();try{const data=await api(guardianToken?'/guardian':'',guardianToken?{action:'READ',token:guardianToken}:undefined);if(!alive)return;status=data;busy=false;if(data.receipt&&!review&&!guardianToken){onAccepted(data.receipt);return;}render();}catch(e){error(e);}}
+ async function load(){busy=true;status=null;message='';onStateChange?.({loading:true,error:''});render();try{const data=await api(guardianToken?'/guardian':'',guardianToken?{action:'READ',token:guardianToken}:undefined);if(!alive)return;if(!data||!Object.prototype.hasOwnProperty.call(data,'receipt')||!data.receipt&&(!data.version||!data.hash||!data.document||!data.acknowledgement))throw Error('Your account access could not be verified. Please try again.');status=data;busy=false;if(data.receipt&&!review&&!guardianToken){onAccepted(data.receipt);return;}render();onStateChange?.({loading:false,error:''});}catch(e){if(!alive)return;onStateChange?.({loading:false,error:e?.message||'Unable to check your agreement.'});error(e);}}
  void load();return ()=>{alive=false;root.replaceChildren();root.className=originalClass;};
 }
