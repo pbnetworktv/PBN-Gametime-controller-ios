@@ -348,3 +348,5 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 @media (prefers-reduced-motion:reduce) { .arena-scoreboard.is-swapping .arena-team { opacity:1; } }
 
 .registration-division{border:1px solid #493257;border-radius:14px;padding:15px;margin:15px 0}.registration-division legend{padding:0 8px;color:#d3a1ef}.registration-setup h3{margin-top:20px}
+/* Listing ownership is supplied by the shared event service. */
+.listing-controls{display:flex;flex-wrap:wrap;gap:10px;margin:10px 0 18px}.listing-controls button{min-height:44px;flex:1 1 150px}.deleted-listings{margin-top:18px}.deleted-listings summary{min-height:44px;display:list-item;cursor:pointer;font-weight:700}.deleted-listings .setup-pending{margin-top:12px}.listing-confirmation{display:grid;gap:14px}.listing-confirmation p{margin:0;line-height:1.5}

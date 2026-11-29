@@ -16,6 +16,7 @@ import { controllerEventFromLink } from "./controller-handoff.js";
 import { staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
 import { companionHomeView } from "./companion-home.js";
+import { eventListingControls } from "./event-listing-controls.js";
 import { tournamentPairings, scheduleTournament } from "./tournament-schedule.js";
 import { completedMatches, nextEventMatch, eventStandings } from "./event-progress.js";
 
@@ -183,6 +184,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let pendingEventId = null;
   let openingEventId = null;
   let publishingEvent = false, publishingListing = false;
+  let listingMutation = null;
   let staffManagement = null;
   let staffManagementBusy = false;
   let staffManagementError = "";
@@ -407,6 +409,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     accountGeneration += 1;
     publishingEvent = false;
     publishingListing = false;
+    listingMutation = null;
     openingEventId = null;
     staffBusy = false;
     staffManagementBusy = false;
@@ -529,7 +532,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (setups.status === "fulfilled") state.remoteSetups = setups.value?.items || [];
       else remoteEventsError = "Ready matches loaded. Retry to update pending GameTime setups.";
       const active = state.remoteEvents.find((event) => event.id === state.activeEventId);
-      if (active?.eventCode && state.event?.source === "PBN") state.event.eventCode = active.eventCode;
+      if (active && state.event?.source === "PBN") {
+        state.event.eventCode = active.eventCode;
+        state.event.visibility = active.visibility;
+        state.event.publishedToGameTime = active.publishedToGameTime === true;
+      }
       save();
       return true;
     } catch (error) {
@@ -685,6 +692,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return parts.join(" and ") || "zero seconds";
   }
   function route(name) {
+    if (state.event?.visibility === "DELETED" && !["command-home", "settings", "login", "join-staff"].includes(name)) {
+      toast("Restore this listing from Deleted listings before opening its event tools.");
+      name = "command-home";
+    }
     stopFrame();
     if (modal.open) modal.close();
     state.route = name;
@@ -751,7 +762,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   </section></div>`, null);
   }
   function renderCommandHome() {
-    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession }), "command-home", "command-screen");
+    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation) }), "command-home", "command-screen");
   }
   function renderSavedSession(eventId, workspace) {
     const session = workspace.session || {};
@@ -1125,7 +1136,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     <div class="readiness-head"><div><span class="eyebrow">EVENT READINESS</span><h2>${complete} of ${steps.length} complete</h2></div><strong>${Math.round(complete / steps.length * 100)}%</strong></div><div class="readiness-bar"><span style="width:${complete / steps.length * 100}%"></span></div>
     <section class="setup-path">${steps.map((step, index) => `<button class="setup-step ${step.done ? "done" : index === steps.indexOf(nextStep) ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "✓" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>›</b></button>`).join("")}</section>
     <button class="primary wide continue-setup" data-route="${nextStep.route}">CONTINUE WHERE I LEFT OFF</button>
-    <details class="event-tools"><summary>More event tools</summary><div><button data-route="standings">Scores & standings</button><button data-route="playoffs">Playoffs</button><button data-route="activity">Activity log</button><button data-route="settings">Recovery & connection</button></div></details>`, "command-home", "event-command-screen");
+    ${eventListingControls(listingItem(state.activeEventId), Boolean(listingMutation))}<details class="event-tools"><summary>More event tools</summary><div><button data-route="standings">Scores & standings</button><button data-route="playoffs">Playoffs</button><button data-route="activity">Activity log</button><button data-route="settings">Recovery & connection</button></div></details>`, "command-home", "event-command-screen");
   }
   function eventSetupSteps() {
     const assignedStaff = state.staff.filter((person) => person.name !== "Unassigned").length;
@@ -1555,6 +1566,67 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const log = getEventLog();
     page(`${topbar("Activity Log")}<section class="card"><span class="eyebrow">APPEND-ONLY LOCAL AUDIT</span><div class="list">${log.length ? log.slice().reverse().map((a) => `<div class="list-row"><div><strong>${a.type.replaceAll("_", " ")}</strong><small>${new Date(a.at).toLocaleString()}</small></div><span class="status">${a.syncStatus}</span></div>`).join("") : `<div class="empty">Actions will appear here immediately, even offline.</div>`}</div></section>`, "event-dashboard");
   }
+  function listingItem(id) {
+    if (state.authMode !== "member") return null;
+    return (state.remoteSetups || []).find(item => item.id === id && item.canManageListing) || null;
+  }
+  function showListingAction(id, action) {
+    const item = listingItem(id);
+    if (!item || listingMutation || publishingListing) return;
+    if (action !== "DELETE") return void changeListingVisibility(id, action, item.visibility);
+    modalBody.innerHTML = `<section class="listing-confirmation"><h2>Delete ${escapeHtml(item.name)}?</h2><p>This removes the listing from public events, the map, and your active dashboard.</p><p>Registrations, payments, and scores are kept. You can restore it from Deleted listings.</p><div class="button-row"><button class="secondary" value="cancel">KEEP LISTING</button><button class="danger" type="button" data-action="confirm-listing-action" data-event-id="${escapeHtml(id)}" data-listing-action="DELETE" data-expected-visibility="${escapeHtml(item.visibility)}">CONFIRM DELETE LISTING</button></div></section>`;
+    modal.showModal();
+  }
+  async function changeListingVisibility(id, action, expectedVisibility) {
+    if (listingMutation || publishingListing || !listingItem(id) || !["UNLIST", "DELETE", "RESTORE", "RELIST"].includes(action)) return;
+    const generation = accountGeneration;
+    const mutation = { id, action };
+    listingMutation = mutation;
+    if (modal.open) modalBody.querySelectorAll("button").forEach(button => { button.disabled = true; });
+    render();
+    try {
+      const session = await readSecureSession();
+      if (generation !== accountGeneration || !hasMemberSession(session)) return;
+      if (action === "DELETE" && id === state.activeEventId) {
+        if (state.controller?.activeAnchor) throw Error("Stop the match clock before deleting this listing.");
+        await flushControllerSync();
+        if (state.sync.pending || state.sync.inFlight || state.sync.conflict || syncBusy) throw Error("Save the current match to GameTime before deleting this listing. Check the connection and retry.");
+      }
+      if (generation !== accountGeneration) return;
+      await authRequest("/api/game-time/player/events/" + encodeURIComponent(id) + "/listing", {
+        method: "POST", body: JSON.stringify({ action, expectedVisibility, ...(action === "DELETE" ? { confirmed: true } : {}) })
+      }, session.token);
+      if (generation !== accountGeneration) return;
+      const visibility = action === "DELETE" ? "DELETED" : action === "RELIST" ? "PUBLIC" : "UNLISTED";
+      state.remoteSetups = (state.remoteSetups || []).map(item => item.id === id ? { ...item, visibility, canControl: visibility !== "DELETED" && item.canControl } : item);
+      state.remoteEvents = (state.remoteEvents || []).filter(item => item.id !== id || visibility !== "DELETED").map(item => item.id === id ? { ...item, visibility, publishedToGameTime: visibility === "PUBLIC" } : item);
+      const workspace = state.eventWorkspaces?.[id];
+      if (workspace?.event) Object.assign(workspace.event, { visibility, publishedToGameTime: visibility === "PUBLIC" });
+      if (state.activeEventId === id) {
+        Object.assign(state.event, { visibility, publishedToGameTime: visibility === "PUBLIC" });
+        if (visibility === "DELETED") {
+          stopFrame(); stopControllerAudio(); clearTimeout(syncTimer);
+          state.session.active = false;
+          state.controller.activeAnchor = null;
+          state.route = "command-home";
+        }
+      }
+      if (modal.open) modal.close();
+      save();
+      await refreshRemoteEvents();
+      if (generation !== accountGeneration) return;
+      toast(action === "DELETE" ? "Listing moved to Deleted listings." : action === "RESTORE" ? "Restored as unlisted. Publish it when you’re ready." : action === "UNLIST" ? "Event hidden from public events and the map." : "Listing published.");
+    } catch (error) {
+      if (generation === accountGeneration) {
+        if (modal.open) modal.close();
+        await refreshRemoteEvents();
+        if (generation === accountGeneration) toast(error.message || "Could not update the listing. Retry when connected.");
+      }
+    } finally {
+      if (listingMutation === mutation) listingMutation = null;
+      if (generation === accountGeneration) render();
+    }
+  }
   function renderPublishing() {
     const tournament=state.event.eventType === "Paintball tournament";
     const details=state.event.publication || {};
@@ -1571,7 +1643,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       <div class="field"><label for="eventLayouts">Add layout images</label><input id="eventLayouts" type="file" accept="image/jpeg,image/png,image/webp" multiple${publishingListing ? ' disabled' : ''}></div>
       ${state.authMode === "member" ? `<button type="button" class="secondary wide" data-action="save-event-details"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : 'SAVE DETAILS & UPLOAD LAYOUTS'}</button><p class="muted">Saving uploads connects a private shared draft. Use Publish when it is ready for players.</p><button class="primary wide" data-action="publish-public-event"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : state.event.publishedToGameTime ? 'UPDATE PUBLIC LISTING' : 'PUBLISH TO GAMETIME'}</button>` : ''}` : ''}
       ${state.event.publishedToGameTime ? `<a class="companion-return" href="https://www.pbnetwork.tv/game-time/app/events/community/${encodeURIComponent(state.activeEventId)}">OPEN EVENT IN GAMETIME</a>` : ''}
-      ${state.event.source === "PBN" ? `${eventCodeControl()}<button class="secondary wide" data-route="staff">EVENT STAFF</button>` : ''}</section>`, "event-dashboard");
+      ${eventListingControls(listingItem(state.activeEventId), Boolean(listingMutation))}${state.event.source === "PBN" ? `${eventCodeControl()}<button class="secondary wide" data-route="staff">EVENT STAFF</button>` : ''}</section>`, "event-dashboard");
   }
   async function layoutImage(file, logo = false) {
     if (!['image/jpeg','image/png','image/webp'].includes(file.type) || file.size > 12000000) throw Error('Choose a JPEG, PNG or WebP under 12 MB.');
@@ -2409,6 +2481,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     staffAuthReady = false;
     publishingEvent = false;
     publishingListing = false;
+    listingMutation = null;
     openingEventId = null;
     staffLookup += 1;
     clearTimeout(syncTimer);
@@ -2552,6 +2625,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (!selected) return toast("That PBN event is no longer available.");
       void activateRemoteEvent(selected);
     } else if (action === "refresh-events") void refreshRemoteEvents();
+    else if (action === "manage-listing") showListingAction(button.dataset.eventId, button.dataset.listingAction);
+    else if (action === "confirm-listing-action") void changeListingVisibility(button.dataset.eventId, button.dataset.listingAction, button.dataset.expectedVisibility);
     else if (action === "publish-event") void publishCurrentEvent();
     else if (action === "publish-public-event") void publishTournamentListing();
     else if (action === "edit-tournament-draw") showTournamentDraw();
