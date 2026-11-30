@@ -1,5 +1,6 @@
 import { htmlText as h } from "./companion-view.js";
 import { eventListingControls } from "./event-listing-controls.js";
+import { managerLeagueTools, managerLeagueKey, managerDashboardTools } from "./field-manager.js";
 import { calendarEventDate, calendarEventTime, deskCalendarView } from "./desk-calendar.js";
 
 const gameTime = "https://www.pbnetwork.tv/game-time/app";
@@ -21,19 +22,20 @@ export function deskIcon(name) {
 
 const destinations = [
   ["command-home", "Dashboard", "Home", "home"],
-  ["event-library", "Events", "Events", "calendar"],
-  ["scrimmage-library", "Scrimmages", "Scrimmages", "scrimmage"],
+  ["field-hub", "Fields", "Fields", "home"],
+  ["event-library", "Leagues & events", "Events", "calendar"],
+  ["match-control", "Match Control", "Control", "clock"],
   ["settings", "Settings", "More", "more"],
 ];
 function activeDestination(route) {
-  return destinations.some(([target]) => target === route) ? route : route === "join-staff" ? "settings" : "event-library";
+  return destinations.some(([target]) => target === route) ? route : route === "scrimmage-library" || route === "live-controller" ? "match-control" : route === "join-staff" ? "settings" : "event-library";
 }
 export function deskNavigation(route, mobile = false) {
   return `<nav class="${mobile ? "bottom-nav desk-bottom-nav" : "desk-desktop-nav"}" aria-label="${mobile ? "Primary" : "Dashboard"} navigation">${destinations.map(([target, label, short, icon]) => `<button type="button" data-route="${target}"${activeDestination(route) === target ? ' class="active" aria-current="page"' : ""}>${mobile ? deskIcon(icon) : ""}<span>${mobile ? short : label}</span></button>`).join("")}</nav>`;
 }
 export function deskHeader(state) {
   const name = state.member?.screenName || state.member?.firstName || "Your account";
-  return `<header class="desk-header"><div class="desk-header-inner"><button type="button" class="desk-brand" data-route="command-home" aria-label="GameTime Controller dashboard"><span class="desk-logo-art"><img src="/nda-brand/game-time-logo.png" alt="PBN Game Time" width="1080" height="1023" decoding="async"></span><span class="desk-controller-word">Controller</span></button>${deskNavigation(state.route)}<button type="button" class="desk-account" data-route="settings" aria-label="Account settings for ${h(name)}">${deskIcon("account")}</button></div></header>`;
+  return `<header class="desk-header"><div class="desk-header-inner"><button type="button" class="desk-brand" data-route="command-home" aria-label="GameTime Field Manager dashboard"><span class="desk-logo-art"><img src="/nda-brand/game-time-logo.png" alt="PBN Game Time" width="1080" height="1023" decoding="async"></span><span class="desk-controller-word">Field Manager</span></button>${deskNavigation(state.route)}<button type="button" class="desk-account" data-route="settings" aria-label="Account settings for ${h(name)}">${deskIcon("account")}</button></div></header>`;
 }
 
 export function deskDate(event) {
@@ -89,29 +91,32 @@ export function deskScheduleItems(state, view = "dashboard") {
   return rows;
 }
 
-function companionHomeView({ state, staff, loading, error, eventSummary, savedSummary, listingBusy = false, view = "dashboard", filter = "all", calendar = {} }) {
+function companionHomeView({ state, staff, loading, error, eventSummary, savedSummary, listingBusy = false, view = "dashboard", filter = "all", calendar = {}, manager = {}, leagueFilter = "" }) {
   const setups = state.remoteSetups || [], session = state.session || {};
   const rows = deskItems(state, view);
   const sharedIds = new Set((state.remoteEvents || []).map(event => event.id));
   const pending = setups.filter(item => item.visibility !== "DELETED" && !sharedIds.has(item.id) && (view === "dashboard" || isScrimmage(item) === (view === "scrimmages")));
   const deleted = setups.filter(item => item.visibility === "DELETED" && item.canManageListing);
-  const titles = { dashboard: "Dashboard", events: "Events", scrimmages: "Scrimmages" };
-  const visible = rows.filter(item => filter === "all" || deskPublication(item.event).key === filter);
+  const titles = { dashboard: "Dashboard", events: "Leagues & events", scrimmages: "Scrimmages & challenges" };
+  const inLeague = item => view !== "events" || !leagueFilter || managerLeagueKey(item.event) === leagueFilter;
+  const visible = rows.filter(item => inLeague(item) && (filter === "all" || deskPublication(item.event).key === filter));
   const summary = item => item.local ? savedSummary(item.id, item.workspace) : eventSummary(item.event);
   const scheduleSummary = item => item.pending ? deskEventRow({ event: item.event, details: [deskTime(calendarEventTime(item.event)), item.event.venue, item.event.statusLabel].filter(Boolean).join(" · "), label: "Review", href: gameTimeLink(item.event.gameTimePath), badge: { key: "pending", label: "Pending" } }) : item.local ? savedSummary(item.id, item.workspace) : eventSummary(item.event, "Open");
   const calendarHtml = view === "dashboard" ? deskCalendarView({ items: deskScheduleItems(state), selectedDate: calendar.selectedDate, mode: calendar.mode, loading, renderEvent: scheduleSummary }) : "";
-  return `<div class="desk-overview"><div class="desk-page-heading" data-desk-view="${view}"><h1>${titles[view]}</h1></div>
+  return `<div class="desk-overview"><div class="desk-page-heading" data-desk-view="${view}"><div><h1>${titles[view]}</h1><p>${view === "dashboard" ? "Your fields, leagues and game day in one place." : view === "events" ? "Create tournaments, manage registrations and publish to Game Time." : "Arrange play in Game Time, then run the agreed match in Match Control."}</p></div></div>
   ${session.active && state.event?.visibility !== "DELETED" ? `<section class="desk-next desk-resume"><div><span class="desk-match-marker" aria-hidden="true"></span><span><small>Current match</small><h2>${h(session.label || "Controller session")}</h2></span></div><button type="button" class="desk-navy-button" data-route="live-controller">Resume</button></section>` : ""}
   <div class="desk-heading-actions"><a class="secondary" href="${gameTime}/scrimmages" target="_blank" rel="noreferrer">${deskIcon("scrimmage")}New scrimmage</a><button type="button" class="primary" data-action="open-new-event">${deskIcon("calendar")}Create event</button></div></div>
   ${error ? `<p class="desk-error form-error" role="alert">${h(error)} Your saved events are still available.</p>` : ""}
   <div class="desk-columns"><div class="desk-primary">${calendarHtml}<section class="desk-events" aria-labelledby="desk-events-title"><div class="desk-section-heading"><h2 id="desk-events-title">${view === "scrimmages" ? "Your matches" : "Your events"}</h2>${state.authMode === "member" ? `<button type="button" class="desk-refresh" data-action="refresh-events" aria-label="${error ? "Retry loading events" : "Refresh events"}"${loading ? " disabled" : ""}>${deskIcon("refresh")}<span>${loading ? "Updating…" : error ? "Retry" : "Refresh"}</span></button>` : ""}</div>
+  ${view === "events" ? managerLeagueTools(rows, leagueFilter) : ""}
   <div class="desk-filters" role="group" aria-label="Event visibility">${[["all", "All"], ["published", "Published"], ["drafts", "Drafts"]].map(([key, label]) => `<button type="button" data-action="filter-desk-events" data-filter="${key}" aria-pressed="${filter === key}">${label}</button>`).join("")}</div>
-  <div class="desk-event-list"${loading ? ' aria-busy="true"' : ""}>${rows.map(item => `<div class="desk-record" data-desk-event="${h(item.id)}"${filter !== "all" && deskPublication(item.event).key !== filter ? " hidden" : ""}>${summary(item)}${eventListingControls(setups.find(setup => setup.id === item.id), listingBusy)}</div>`).join("")}${!visible.length ? `<div class="desk-empty">${deskIcon("calendar")}<h3>${loading && !rows.length ? "Loading your events…" : filter !== "all" ? `No ${filter === "drafts" ? "draft" : "published"} events` : view === "scrimmages" ? "No matches yet" : "No events yet"}</h3><p>${filter !== "all" ? "Choose All to see the rest of your events." : view === "scrimmages" ? "Agree a scrimmage in GameTime, or open a practice clock." : "Create your first event. Your drafts and GameTime matches will appear here."}</p></div>` : ""}</div>
+  <div class="desk-event-list"${loading ? ' aria-busy="true"' : ""}>${rows.map(item => `<div class="desk-record" data-desk-event="${h(item.id)}"${!inLeague(item) || filter !== "all" && deskPublication(item.event).key !== filter ? " hidden" : ""}>${summary(item)}${eventListingControls(setups.find(setup => setup.id === item.id), listingBusy)}</div>`).join("")}${!visible.length ? `<div class="desk-empty">${deskIcon("calendar")}<h3>${loading && !rows.length ? "Loading your events…" : filter !== "all" ? `No ${filter === "drafts" ? "draft" : "published"} events` : view === "scrimmages" ? "No matches yet" : "No events yet"}</h3><p>${filter !== "all" ? "Choose All to see the rest of your events." : view === "scrimmages" ? "Agree a scrimmage in GameTime, or open a practice clock." : "Create your first event. Your drafts and GameTime matches will appear here."}</p></div>` : ""}</div>
   ${deleted.length ? `<details class="deleted-listings"><summary>Deleted listings (${deleted.length})</summary>${deleted.map(item => `<section class="setup-pending"><h3>${h(item.name)}</h3><p>Hidden from public events and your active dashboard.</p><small>${h(item.venue)}</small>${eventListingControls(item, listingBusy)}</section>`).join("")}</details>` : ""}</section></div>
-  <aside class="desk-sidebar">${pending.length ? `<section class="desk-sidebar-section"><h2>From GameTime</h2>${pending.map(item => `<article class="setup-pending desk-incoming"><div>${deskIcon(isScrimmage(item) ? "scrimmage" : "calendar")}<span><h3>${h(item.name)}</h3><p>${h(item.statusLabel || "Waiting for confirmation")}</p>${item.venue ? `<small>${h(item.venue)}</small>` : ""}</span></div><a class="secondary" href="${h(gameTimeLink(item.gameTimePath))}" target="_blank" rel="noreferrer">View in GameTime</a>${eventListingControls(item, listingBusy)}</article>`).join("")}</section>` : ""}
+  <aside class="desk-sidebar"><section class="desk-sidebar-section"><h2>Your workspace</h2>${managerDashboardTools(manager)}</section>${pending.length ? `<section class="desk-sidebar-section"><h2>From GameTime</h2>${pending.map(item => `<article class="setup-pending desk-incoming"><div>${deskIcon(isScrimmage(item) ? "scrimmage" : "calendar")}<span><h3>${h(item.name)}</h3><p>${h(item.statusLabel || "Waiting for confirmation")}</p>${item.venue ? `<small>${h(item.venue)}</small>` : ""}</span></div><a class="secondary" href="${h(gameTimeLink(item.gameTimePath))}" target="_blank" rel="noreferrer">View in GameTime</a>${eventListingControls(item, listingBusy)}</article>`).join("")}</section>` : ""}
   ${staff?.active ? `<section class="desk-sidebar-section desk-staff"><h2>Your staff role</h2><p>${h(staff.active.day)}</p><button type="button" class="secondary" data-action="resume-staff-role">Return to role</button></section>` : ""}
-  <section class="desk-sidebar-section desk-tools"><h2>Game day tools</h2><button type="button" data-action="open-practice">${deskIcon("clock")}<span><strong>Practice clock</strong><small>Single or split deck</small></span></button><button type="button" data-route="join-staff" aria-label="Join event staff">${deskIcon("staff")}<span><strong>Join staff</strong><small>Use your organizer’s invite code</small></span></button><a class="desk-challenges-link" href="${gameTime}/challenges" target="_blank" rel="noreferrer">${deskIcon("scrimmage")}<span><strong>Challenges</strong><small>Manage invitations in GameTime</small></span></a><a class="desk-text-link" href="${gameTime}/events/mine" target="_blank" rel="noreferrer">My GameTime events</a></section>
+  <section class="desk-sidebar-section desk-tools"><h2>Game day tools</h2><button type="button" data-route="scrimmage-library"><span><strong>My scrimmages & challenges</strong><small>Shared matches and invitations</small></span></button><button type="button" data-action="open-practice">${deskIcon("clock")}<span><strong>Practice clock</strong><small>Single or split deck</small></span></button><button type="button" data-route="join-staff" aria-label="Join event staff">${deskIcon("staff")}<span><strong>Join staff</strong><small>Use your organizer’s invite code</small></span></button><a class="desk-challenges-link" href="${gameTime}/coin-challenges" target="_blank" rel="noreferrer">${deskIcon("scrimmage")}<span><strong>Challenges</strong><small>Manage invitations in GameTime</small></span></a><a class="desk-text-link" href="${gameTime}/events/mine" target="_blank" rel="noreferrer">My GameTime events</a></section>
   <section class="desk-connection${error ? " needs-update" : ""}">${deskIcon("link")}<div><strong>${state.authMode !== "member" ? "Saved on this device" : error ? "GameTime update unavailable" : loading ? "Updating GameTime" : "GameTime connected"}</strong><p>${state.authMode === "member" ? "Published events appear in GameTime." : "Sign in to connect your GameTime events."}</p></div></section></aside></div>`;
 }
 
 export { companionHomeView };
+

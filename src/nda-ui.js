@@ -58,11 +58,11 @@ export function mountNdaGate(root, {request,onAccepted,onDeclined,onStateChange=
    const copy=JSON.stringify(receipt,null,2);
    section.append(button('Copy signed agreement',async()=>{try{await navigator.clipboard.writeText(copy);message='Signed copy copied.';render();}catch{const area=el('textarea',null,{value:copy,readOnly:true,rows:8});section.append(area);area.focus();area.select();}}));
    if(!guardianToken)section.append(button('Continue to Game Time',()=>onAccepted(receipt)));
-   else section.append(el('p','The account can now return to Game Time or Controller and select “Check signing status.”'));
+   else section.append(el('p','The account can now return to Game Time or Field Manager and select “Check signing status.”'));
    return;
   }
   section.append(el('p','By signing, you are entering a legally binding non-disclosure agreement with GRT Paintball LLC d/b/a Paintball Broadcast Network. Read the full NDA before signing.',{className:'legal-warning'}));
-  section.append(el('p','Read and sign this NDA to access PBN Game Time and Game Time Controller. One signature covers both apps and the website.',{className:'muted'}));
+  section.append(el('p','Read and sign this NDA to access PBN Game Time and Game Time Field Manager. One signature covers both apps and the website.',{className:'muted'}));
   section.append(el('p','A breach can result in a permanent ban from PBN subscription services and legal action, as set out in the agreement.',{className:'notice'}));
   if(guardianToken)section.append(el('p',`Signing as parent or legal guardian for ${status.accountEmail}. Email confirmed by this private link: ${status.guardianEmail}.`));
   section.append(legal(status.document));
@@ -91,3 +91,4 @@ export function mountNdaGate(root, {request,onAccepted,onDeclined,onStateChange=
  async function load(){busy=true;status=null;message='';onStateChange?.({loading:true,error:''});render();try{const data=await api(guardianToken?'/guardian':'',guardianToken?{action:'READ',token:guardianToken}:undefined);if(!alive)return;if(!data||!Object.prototype.hasOwnProperty.call(data,'receipt')||!data.receipt&&(!data.version||!data.hash||!data.document||!data.acknowledgement))throw Error('Your account access could not be verified. Please try again.');status=data;busy=false;if(data.receipt&&!review&&!guardianToken){onAccepted(data.receipt);return;}render();onStateChange?.({loading:false,error:''});}catch(e){if(!alive)return;onStateChange?.({loading:false,error:e?.message||'Unable to check your agreement.'});error(e);}}
  void load();return ()=>{alive=false;root.replaceChildren();root.className=originalClass;};
 }
+

@@ -16,10 +16,10 @@ function gate(t,request,options={}){
  return {root,accepted,observed,destroy};
 }
 
-test('a slow signed-account check shows the filling Controller clock and never inserts NDA content',async t=>{
+test('a slow signed-account check shows the filling Field Manager clock and never inserts NDA content',async t=>{
  const pending=deferred(),h=gate(t,()=>pending.promise);
  assert.ok(h.root.querySelector('[role="progressbar"]'));
- assert.match(h.root.textContent,/CONTROLLER/);assert.doesNotMatch(h.root.textContent,/THIS IS AN NDA|YOUR SIGNED NDA|Sign NDA/);
+ assert.match(h.root.textContent,/FIELD MANAGER/);assert.doesNotMatch(h.root.textContent,/THIS IS AN NDA|YOUR SIGNED NDA|Sign NDA/);
  pending.resolve({...unsigned,receipt:{id:'saved-receipt'}});await settle();
  assert.equal(h.accepted.length,1);assert.equal(h.root.querySelector('.pbn-nda'),null);
  assert.ok(h.observed.every(text=>!/THIS IS AN NDA|YOUR SIGNED NDA|Sign NDA/.test(text)));
@@ -57,3 +57,4 @@ test('Controller holds its loading clock until event and staff reads finish',asy
  staff.resolve(response({active:null}));await h.ready;await settle();
  assert.ok(h.window.document.querySelector('[data-action="open-new-event"]'));assert.equal(h.window.document.querySelector('.pbn-access-loading'),null);
 });
+

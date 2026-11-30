@@ -15,7 +15,7 @@ fi
 
 # The Geolocation plugin validates both purpose strings. It requests location
 # only when a member claims a staff role; no background tracking is enabled.
-LOCATION_PURPOSE="Game Time Controller checks that you are at the event field when you claim a staff role."
+LOCATION_PURPOSE="Game Time Field Manager checks that you are at the event field when you claim a staff role."
 for LOCATION_KEY in NSLocationWhenInUseUsageDescription NSLocationAlwaysAndWhenInUseUsageDescription; do
   /usr/libexec/PlistBuddy -c "Add :$LOCATION_KEY string $LOCATION_PURPOSE" "$PLIST_PATH" 2>/dev/null || \
     /usr/libexec/PlistBuddy -c "Set :$LOCATION_KEY $LOCATION_PURPOSE" "$PLIST_PATH"
@@ -44,3 +44,4 @@ if [[ -f "resources/AppIcon-1024.png" ]]; then
 fi
 
 echo "Configured iOS metadata and PBN app icon."
+
