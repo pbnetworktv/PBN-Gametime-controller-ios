@@ -1,8 +1,8 @@
-# PBN Game Time Controller — iOS / Codemagic
+# PBN Game Time Field Manager — iOS / Codemagic
 
-This repository is the iOS TestFlight source for PBN Game Time Controller.
+This repository is the iOS TestFlight source for PBN Game Time Field Manager.
 
-- App name: `PBN Game Time Controller`
+- App name: `PBN Game Time Field Manager`
 - Bundle ID: `tv.pbnetwork.gametimecontroller`
 - Marketing version: `1.0.0`
 - Build number: assigned automatically from Codemagic's `BUILD_NUMBER`
@@ -10,6 +10,16 @@ This repository is the iOS TestFlight source for PBN Game Time Controller.
 - Web directory: `www`
 - Supported device family for this first build: iPhone
 - Supported orientation: Portrait
+
+## Field Manager workspace
+
+The existing Controller app now brings together fields, leagues and match operations.
+
+- **Fields & community:** verified field owners can request field access, save and edit updates, preview publication, and unpublish posts. Posts use the existing Game Time community board and notification service.
+- **Leagues & events:** tournaments are grouped by their saved league. Registration setup, listing visibility, staff and event scheduling use the existing shared records.
+- **Match Control:** tournaments, agreed scrimmages, challenges and saved device sessions lead into the existing clocks and scoring controls.
+
+Field ownership remains subject to PBN verification. Managing an event at a venue does not grant permission to post as that field. Server permissions continue to govern event control and private event codes. The app keeps its existing bundle ID, links, saved workspaces and NDA product identifier so current users can upgrade.
 
 ## GameTime companion
 
@@ -45,7 +55,7 @@ configuration and cannot contain stale Xcode signing settings.
 3. Add or generate an Apple Distribution certificate in Codemagic.
 4. Add or fetch the App Store provisioning profile matching
    `tv.pbnetwork.gametimecontroller`.
-5. Start the `PBN Game Time Controller — TestFlight` workflow.
+5. Start the `PBN Game Time Field Manager — TestFlight` workflow.
 
 The workflow builds a signed IPA and uploads it to App Store Connect. It does
 not automatically submit the app for public App Store review or external beta
@@ -56,3 +66,4 @@ group in App Store Connect.
 
 Never commit `.p8`, `.p12`, `.mobileprovision`, environment files, or provider
 credentials. Signing secrets belong only in Codemagic and App Store Connect.
+

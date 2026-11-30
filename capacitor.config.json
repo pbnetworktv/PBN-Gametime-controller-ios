@@ -1,6 +1,6 @@
 {
   "appId": "tv.pbnetwork.gametimecontroller",
-  "appName": "PBN Game Time Controller",
+  "appName": "PBN Game Time Field Manager",
   "webDir": "www",
   "backgroundColor": "#0b1e39",
   "ios": {
@@ -8,6 +8,9 @@
     "preferredContentMode": "mobile"
   },
   "plugins": {
-    "SystemBars": { "style": "DARK" }
+    "SystemBars": {
+      "style": "DARK"
+    }
   }
 }
+

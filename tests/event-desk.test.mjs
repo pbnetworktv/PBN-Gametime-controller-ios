@@ -30,11 +30,11 @@ test("Event Desk filters actual public listings and keeps account collections na
   doc.querySelector('[data-filter="drafts"]').click();
   assert.ok(visibleIds(doc).includes("private-cup"), "publishing a match schedule does not make its event a public listing");
   doc.querySelector('[data-route="event-library"]').click(); await settle();
-  assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Events");
+  assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Leagues & events");
   assert.deepEqual(visibleIds(doc).sort(), ["local-cup", "private-cup", "published-cup"]);
   doc.querySelector('[data-route="scrimmage-library"]').click(); await settle();
   assert.deepEqual(visibleIds(doc), ["ready-match"]);
-  assert.equal(doc.querySelector('[aria-current="page"]').dataset.route, "scrimmage-library");
+  assert.equal(doc.querySelector('[aria-current="page"]').dataset.route, "match-control");
   assert.ok(h.requests.every(request => request.method === "GET"));
   assert.deepEqual(h.errors, []);
 });
@@ -71,3 +71,4 @@ test("Event Desk handles missing dates and unlisted events without inventing det
   assert.equal(deskDate({ startDate: "2030-12-05" }).day, "05");
   assert.deepEqual(deskPublication({ visibility: "UNLISTED", publishedToGameTime: true }), { key: "unlisted", label: "Unlisted" });
 });
+
