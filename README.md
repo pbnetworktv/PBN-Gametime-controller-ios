@@ -1,5 +1,13 @@
 # PBN Game Time Field Manager — iOS / Codemagic
 
+## Pit screens and captain phones
+
+Match Control includes **Pit screens & phone controls**. Save the event to GameTime, create a read-only pit display link or a captain link for one of the active teams, and copy it to the intended browser. Keep the operator connected and Match Control open. Links expire after 12 hours and can be revoked. Each new match needs its own captain links.
+
+Captain phones have four-second hold controls for towel and remaining team timeouts. Releasing, backgrounding, moving outside the button, or losing a fresh connection resets the hold. Towel flashes red with a large 4–3–2–1 countdown; timeout uses amber. Towel stops play for the operator's point decision; timeout extends the between-point break and consumes the team's allowance. Manual operator controls and voice/beeper announcements remain available.
+
+All devices need internet access in this version. Local-network hosting and physical buttons are not included. A pending phone request is not a confirmed stoppage; call the referee if confirmation does not arrive.
+
 This repository is the iOS TestFlight source for PBN Game Time Field Manager.
 
 - App name: `PBN Game Time Field Manager`
@@ -96,3 +104,4 @@ old device saves or retried creation requests from recreating deleted content.
 The existing reversible listing controls remain available separately.
 
 Creation forms open above the saved organizer list and focus their name field.
+
