@@ -57,6 +57,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   async function ensureControllerNda(){
     if(ndaGatePromise)return ndaGatePromise;
     const generation=accountGeneration;
+    loginMusic?.pause();
     ndaApproved=false;staffAuthReady=false;
     if(modal.open)modal.close();
     ndaGatePromise=(async()=>{
@@ -64,6 +65,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
      return new Promise(resolve=>{
       ndaDestroy=mountNdaGate(app,{
         product:'controller',
+        onStateChange:status=>{if(status.error&&generation===accountGeneration){loginNotice=status.error;ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;void signOut(true);resolve(false);}},
         request:(path,options)=>authRequest(path,options,session?.token),
         onAccepted:()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation!==accountGeneration){resolve(false);return;}ndaApproved=true;controllerLoading('Preparing Field Manager…',.4);resolve(true);},
         onDeclined:async()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation===accountGeneration)await signOut();resolve(false);}
@@ -194,6 +196,13 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   });
   let authView = "sign-in";
+  let loginNotice = "";
+  let loginMusic;
+  function startLoginMusic(){
+    if(!loginMusic){loginMusic=new Audio("https://www.pbnetwork.tv/game-time/login-media/music");loginMusic.loop=true;loginMusic.volume=.2;}
+    void Promise.resolve(loginMusic.play()).catch(()=>{});
+  }
+  document.addEventListener("pointerdown",()=>{if(!state.authenticated)startLoginMusic();},{capture:true});
   let authBusy = false;
   let volatileSession = null;
   let accountGeneration = 0;
@@ -784,21 +793,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if(!await prepareControllerEntry(session.token))return;
       save();
     } catch (error) {
-      if (error.status === 401 && error.code === "SESSION_ENDED") {
-        await clearSecureSession();
-        state.authenticated = false;
-        state.authMode = null;
-        state.member = null;
-        state.route = "login";
-        save();
-      } else if (saved.user) {
-        selectMemberWorkspace(saved.user);
-        state.authenticated = true;
-        state.authMode = "member";
-        state.member = saved.user;
-        if (state.route === "login") state.route = "command-home";
-        save();
-      }
+      loginNotice=error.message||"Couldn’t verify account access. Please sign in again.";
+      await signOut(true);
+      return;
     }
     if(state.authenticated&&!ndaApproved)await prepareControllerEntry(saved.token);
   }
@@ -926,14 +923,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     (pageDefinitions[state.route] || renderLogin)();
   }
   function renderLogin() {
+    startLoginMusic();
     const signIn = authView === "sign-in";
-    page(`<div class="auth-screen"><section class="auth-card"><div class="auth-logo"><strong>PBN</strong><small>PAINTBALL BROADCAST NETWORK</small></div><h1>${signIn ? "SIGN IN TO YOUR ACCOUNT" : "CREATE YOUR PBN ACCOUNT"}</h1><p class="auth-intro">${signIn ? "Manage your fields and leagues, or run a match with your PBN account." : "Create one free account for PBN Game Time and PBNetwork.tv."}</p>
+    page(`<div class="auth-screen"><section class="auth-card"><div class="auth-logo"><img src="/nda-brand/game-time-logo.png" alt="PBN Game Time" style="width:260px;max-width:100%"><small>FIELD MANAGER</small></div><h1>${signIn ? "SIGN IN TO YOUR ACCOUNT" : "CREATE YOUR PBN ACCOUNT"}</h1><p class="auth-intro">${signIn ? "Manage your fields and leagues, or run a match with your PBN account." : "Create one free account for PBN Game Time and PBNetwork.tv."}</p>
     <form id="${signIn ? "signInForm" : "signUpForm"}" class="auth-form">
       ${signIn ? "" : `<div class="auth-name-row"><div class="field"><label>First name</label><input id="authFirstName" autocomplete="given-name" required maxlength="40"></div><div class="field"><label>Last name</label><input id="authLastName" autocomplete="family-name" required maxlength="40"></div></div>`}
       <div class="field"><label>Email</label><input id="authEmail" type="email" autocomplete="email" inputmode="email" placeholder="you@example.com" required></div>
       <div class="field"><label>Password</label><input id="authPassword" type="password" autocomplete="${signIn ? "current-password" : "new-password"}" placeholder="Enter your password" minlength="8" required></div>
       ${signIn ? "" : `<div class="field"><label>Confirm password</label><input id="authConfirmPassword" type="password" autocomplete="new-password" minlength="8" required></div><label class="terms-check"><input id="authTerms" type="checkbox" required><span>I agree to the <a href="https://www.pbnetwork.tv/legal/terms" target="_blank">Terms</a> and <a href="https://www.pbnetwork.tv/legal/privacy" target="_blank">Privacy Policy</a>.</span></label>`}
-      <p id="authError" class="auth-error" role="alert"></p>
+      <p id="authError" class="auth-error" role="alert">${escapeHtml(loginNotice)}</p>
       <button class="auth-submit" type="submit" ${authBusy ? "disabled" : ""}>${authBusy ? "Please wait…" : signIn ? "Sign in" : "Create account"}</button>
     </form>
     <p class="auth-switch-copy">${signIn ? "Need a free account?" : "Already have an account?"} <button data-action="toggle-auth">${signIn ? "Sign up" : "Sign in"}</button></p>
@@ -2762,10 +2760,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     authBusy = false;
   }
-  async function signOut() {
+  async function signOut(force = false) {
     controllerTraining.stop(); learning.reset();
     ndaApproved=false;
-    if (!parkActiveWorkspace()) return;
+    if (!parkActiveWorkspace() && !force) return;
     save();
     accountGeneration += 1;
     fieldManager.reset();
@@ -3154,6 +3152,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   } else if (isHostedController()) openStaffInvite(window.location.href);
   restoreAuthSession();
 })();
+
 
 
 
