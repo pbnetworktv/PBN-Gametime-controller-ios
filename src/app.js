@@ -1578,7 +1578,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return `<div class="list-row"><div><strong>${escapeHtml(m.left)} vs ${escapeHtml(m.right)}</strong><small>${escapeHtml(m.time)} · ${escapeHtml(m.field)}</small></div><span class="status">${escapeHtml(m.status)}</span></div>`;
   }
   function controllerEditingLocked() {
-    return Boolean(state.event?.coinResult || coinConfirming || state.sync.conflict || publishingEvent && state.pendingCreations?.[state.activeEventId]);
+    return Boolean(state.event?.privateShowcase && state.event?.showcaseMode === 'GAMETIME' || state.event?.coinResult || coinConfirming || state.sync.conflict || publishingEvent && state.pendingCreations?.[state.activeEventId]);
   }
   function currentDeckStyle() {
     return controllerDeckStyle(state.event?.matchTerms?.deckStyle || state.event?.deckStyle || state.session?.deckStyle, Boolean(state.controller.inactiveMatch));
@@ -1602,7 +1602,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       return;
     }
     state.controller = normalizeControllerState(state.controller);
-    if (state.controller.phase === "POINT_CONFIRMED") finalizePointDecision(false);
+    if (state.controller.phase === "POINT_CONFIRMED" && !controllerEditingLocked()) finalizePointDecision(false);
     const c = state.controller;
     const match = c.activeMatch;
     const pending = c.phase === "POINT_STOPPED_WAITING_DECISION";
@@ -1660,7 +1660,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreMinusRightEnabled: scoreEnabled && visibleScore("right") > 0,
       settled: locked,
       eventCode: state.event?.canViewEventCode === true ? state.event.eventCode || null : null,
-      syncMarkup: connectionStatusButton(),
+      syncMarkup: connectionStatusButton()+(state.event?.privateShowcase?'<div class="showcase-operator"><strong>PRIVATE SHOWCASE · '+(state.event.showcaseMode==='CONTROLLER'?'Teams simulated':state.event.showcaseMode==='GAMETIME'?'Controller simulated in GameTime':'Simulation off')+'</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>':''),
       timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && Boolean((c.matchTerms || state.event.matchTerms)?.timeoutsPerTeam),
       hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
       hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms),
@@ -1916,6 +1916,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return Math.max(0, anchor.startingMs - (Date.now() - anchor.startedAt));
   }
   function updateClocks() {
+    if(state.event?.privateShowcase&&state.event?.showcaseMode==='GAMETIME')return;
     const c = state.controller;
     if (!c.activeAnchor) return;
     const remaining = anchoredRemaining(c.activeAnchor);
@@ -2943,6 +2944,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "publish-event") void publishCurrentEvent();
     else if (action === "publish-public-event") void publishTournamentListing();
     else if (action === "edit-tournament-draw") showTournamentDraw();
+    else if(action === "showcase-controller") void (async()=>{try{await flushControllerSync();const session=await readSecureSession();await authRequest('/api/game-time/player/community-events/'+encodeURIComponent(state.activeEventId)+'/showcase',{method:'POST',body:JSON.stringify({action:'MODE',mode:'CONTROLLER'})},session.token);await restoreControllerWorkspace(state.activeEventId,true);const stored=state.eventWorkspaces[state.activeEventId];state.controller=clone(stored.controller);state.event={...state.event,...stored.event,showcaseMode:'CONTROLLER'};state.sync=clone(stored.sync);renderController();toast('Teams simulated. You operate the controller.');}catch(error){toast(error.message);}})();
     else if(action === "assign-captain-entries") void assignCaptainEntries();
     else if (action === "load-registered-teams") void loadRegisteredTeams();
     else if (action === "save-tournament-draw") saveTournamentDraw();
