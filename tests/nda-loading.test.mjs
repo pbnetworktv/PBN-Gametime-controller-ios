@@ -58,3 +58,15 @@ test('Controller holds its loading clock until event and staff reads finish',asy
  assert.ok(h.window.document.querySelector('[data-action="open-new-event"]'));assert.equal(h.window.document.querySelector('.pbn-access-loading'),null);
 });
 
+
+
+test('failed account verification returns Field Manager to login and clears the saved credential',async t=>{
+ const h=await controllerHarness(req=>req.path.endsWith('/nda')?{status:403,data:JSON.stringify({error:'This email needs beta approval.',code:'BETA_REQUIRED'})}:undefined);t.after(h.close);
+ await settle();
+ assert.equal(h.api.state.authenticated,false);
+ assert.equal(h.api.state.route,'login');
+ assert.ok(h.window.document.querySelector('#signInForm'));
+ assert.equal(h.window.document.querySelector('.pbn-access-loading'),null);
+ assert.match(h.window.document.querySelector('#authError').textContent,/beta approval/);
+ assert.ok(!h.requests.some(req=>req.path.endsWith('/controller-events')));
+});
