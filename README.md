@@ -23,6 +23,14 @@ Ranked tournaments require a saved league or a venue verified by PBN. Only leagu
 
 Field ownership remains subject to PBN verification. Managing an event at a venue does not grant permission to post as that field. Server permissions continue to govern event control and private event codes. The app keeps its existing bundle ID, links, saved workspaces and NDA product identifier so current users can upgrade.
 
+## Optional walkthroughs and controller practice
+
+The dashboard offers an optional introduction after account and NDA loading. Members can dismiss it and return through Settings → Help & walkthroughs. Venues, Leagues and Match Control also have a Show me around shortcut. The player, venue-owner and league-owner guides visit the real screens, highlight the relevant controls, and can be skipped, resumed or replayed. Progress is stored on the device for the signed-in member.
+
+The preset test scrimmage runs Blue Squad versus Red Squad with a three-minute game clock, three-second training breaks and a race to three. Its guided lesson covers automatic clock starts, pause/resume, Base, Approve, score previews, committing a point, side changes, No points, Undo and Reverse. Members can skip the guide for free practice, restart or exit at any time.
+
+Training uses its own in-memory controller instance with the shared controller renderer and point-decision functions. It receives no API transport or event store and never replaces the active event workspace. A running real match must be paused before training starts. Exiting or switching accounts stops the sample clock and training audio.
+
 ## GameTime companion
 
 The Controller uses the member's PBN account, shared event code, opening teams,

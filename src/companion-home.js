@@ -28,7 +28,7 @@ const destinations = [
   ["settings", "Settings", "More", "more"],
 ];
 function activeDestination(route) {
-  return destinations.some(([target]) => target === route) ? route : route === "scrimmage-library" || route === "live-controller" ? "match-control" : route === "join-staff" ? "settings" : "event-library";
+  return destinations.some(([target]) => target === route) ? route : route === "scrimmage-library" || route === "live-controller" ? "match-control" : route === "join-staff" || route === "learning-center" ? "settings" : "event-library";
 }
 export function deskNavigation(route, mobile = false) {
   return `<nav class="${mobile ? "bottom-nav desk-bottom-nav" : "desk-desktop-nav"}" aria-label="${mobile ? "Primary" : "Dashboard"} navigation">${destinations.map(([target, label, short, icon]) => `<button type="button" data-route="${target}"${activeDestination(route) === target ? ' class="active" aria-current="page"' : ""}>${mobile ? deskIcon(icon) : ""}<span>${mobile ? short : label}</span></button>`).join("")}</nav>`;
