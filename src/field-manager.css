@@ -90,3 +90,10 @@
  .event-desk .desk-bottom-nav button span { font-size:.875rem; }
 }
 
+
+.fm-program-list article { flex-wrap: wrap; gap: .65rem; }
+.fm-organizer-form { scroll-margin-top: 1rem; }
+.fm-leagues > .fm-panel > .danger { margin-top: 1rem; }
+.permanent-delete .field { display: grid; gap: .5rem; margin: 1.25rem 0; }
+.permanent-delete .button-row { flex-wrap: wrap; }
+.permanent-delete [data-delete-error]:empty { display: none; }

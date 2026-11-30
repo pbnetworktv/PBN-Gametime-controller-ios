@@ -81,3 +81,15 @@ test('late organizer responses and contact drafts cannot leak across account cha
  assert.deepEqual(manager.context().leagues,[]);assert.equal(manager.leaguesView().includes('Previous account private league'),false);
 });
 
+
+test('creation forms appear before existing leagues and focus the name field',async t=>{
+ const h=await controllerHarness(server({leagues:Array.from({length:8},(_,i)=>({...league,id:league.id+i})),fields:[],programs:[]}));t.after(h.close);h.api.route('event-library');await settle();
+ click(h,'[data-org-action="league"]');
+ const doc=h.window.document,form=doc.querySelector('.fm-organizer-form'),saved=doc.querySelector('.fm-league-id');
+ assert.ok(form.compareDocumentPosition(saved)&h.window.Node.DOCUMENT_POSITION_FOLLOWING);
+ assert.equal(doc.activeElement,form.querySelector('[name="name"]'));
+ click(h,'[data-org-action="cancel"]');
+ click(h,'[data-org-action="program"][data-kind="SERIES"]');
+ assert.equal(doc.activeElement,doc.querySelector('[data-org-form="program"] [name="name"]'));
+ assert.deepEqual(h.errors,[]);
+});
