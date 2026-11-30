@@ -215,7 +215,7 @@ test('commissioner imports a private tournament without publishing it', async t 
   doc.querySelector('[data-action="open-new-event"]').click();
   for(const [id,value] of Object.entries({newEventName:'Private Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventTeams:'Alpha\nBravo\nCharlie\nDelta',newEventField:'2'}))doc.getElementById(id).value=value;
   const venue=doc.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
-  doc.getElementById('newEventRegistration-leagueName').value='QA League';doc.querySelector('[data-action="create-local-event"]').click();await settle();
+  assert.equal(doc.getElementById('newEventRegistration-competitionType').value,'PRACTICE');doc.querySelector('[data-action="create-local-event"]').click();await settle();
   assert.equal(harness.api.state.event.visibility,'PRIVATE');assert.equal(harness.api.state.teams.length,4);
   assert.equal(harness.api.state.schedule.length,6);assert.equal(harness.api.state.fields.length,2);
   assert.equal(harness.requests.filter(r=>r.method==='POST' && /controller-events|controller-setups/.test(r.path)).length,0);
@@ -232,7 +232,7 @@ test('public listing is explicit and registered teams are reviewed before changi
  const state=harness.local('shared-test');state.event.source='PBN';state.event.eventType='Paintball tournament';state.session.active=false;state.controller.activeMatch=null;
  state.event.startDate='2030-06-05';state.event.startTime='09:00';state.scheduleDraft={days:1,start:'09:00',matchMinutes:20,restSlots:1,version:1};
  harness.api.route('publishing');const doc=harness.window.document;
- doc.getElementById('publicationRegistration-leagueName').value='QA League';assert.equal(published,0);doc.querySelector('[data-action="publish-public-event"]').click();await settle();
+ assert.equal(doc.getElementById('publicationRegistration-competitionType').value,'PRACTICE');assert.equal(published,0);doc.querySelector('[data-action="publish-public-event"]').click();await settle();
  assert.equal(published,1);assert.equal(state.event.publishedToGameTime,true);
  harness.api.route('teams');doc.querySelector('[data-action="edit-tournament-draw"]').click();
  doc.querySelector('[data-action="load-registered-teams"]').click();await settle();
@@ -260,7 +260,7 @@ test('registration-first tournament retains timing rules and initializes a match
  h.api.route('command-home');d.querySelector('[data-action="open-new-event"]').click();
  for(const [id,value] of Object.entries({newEventName:'Registration Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventMatchMinutes:'12',newEventBreakSeconds:'90',newEventBetweenMatchesSeconds:'240',newEventTimeoutSeconds:'45',newEventTimeoutsPerTeam:'2'}))d.getElementById(id).value=value;
  const venue=d.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
- d.getElementById('newEventRegistration-leagueName').value='QA League';d.querySelector('[data-action="create-local-event"]').click();await settle();
+ assert.equal(d.getElementById('newEventRegistration-competitionType').value,'PRACTICE');d.querySelector('[data-action="create-local-event"]').click();await settle();
  const s=h.api.state;assert.equal(s.teams.length,0);assert.equal(s.schedule.length,0);assert.equal(s.event.matchTerms.matchMinutes,12);assert.equal(s.scheduleDraft.matchMinutes,16);
  assert.ok(d.querySelector('[data-route="publishing"]'));assert.equal(d.querySelector('[data-action="run-event"]'),null);assert.equal(d.querySelector('.event-next-action button').dataset.route,'teams');assert.match(d.querySelector('.event-next-action').textContent,/Add teams & divisions/);assert.equal(d.querySelector('.event-management').open,false);
  h.api.route('teams');d.querySelector('[data-action="edit-tournament-draw"]').click();d.querySelector('#drawTeams').value='Alpha\nBravo';d.querySelector('[data-action="save-tournament-draw"]').click();await settle();
@@ -278,3 +278,4 @@ test('division draws keep teams separated and share the same field schedule',asy
  h.api.route('teams');const d=h.window.document;d.querySelector('[data-action="edit-tournament-draw"]').click();const select=d.querySelector('#drawDivision');select.value='d6';select.dispatchEvent(new h.window.Event('change',{bubbles:true}));d.querySelector('#drawTeams').value='Charlie\nDelta';d.querySelector('[data-action="save-tournament-draw"]').click();await settle();
  assert.equal(state.schedule.length,2);assert.deepEqual(Array.from(state.schedule,m=>[m.left,m.right,m.divisionId,m.time]),[['Alpha','Bravo','d5','09:00'],['Charlie','Delta','d6','09:15']]);assert.equal(state.divisions[0].teams,2);assert.equal(state.divisions[1].teams,2);
 });
+

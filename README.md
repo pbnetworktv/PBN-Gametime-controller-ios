@@ -15,9 +15,11 @@ This repository is the iOS TestFlight source for PBN Game Time Field Manager.
 
 The existing Controller app now brings together fields, leagues and match operations.
 
-- **Fields & community:** verified field owners can request field access, save and edit updates, preview publication, and unpublish posts. Posts use the existing Game Time community board and notification service.
-- **Leagues & events:** tournaments are grouped by their saved league. Registration setup, listing visibility, staff and event scheduling use the existing shared records.
-- **Match Control:** tournaments, agreed scrimmages, challenges and saved device sessions lead into the existing clocks and scoring controls.
+- **Venues & community:** field owners request PBN verification before they can manage a venue; verified owners can save and edit updates, preview publication, and unpublish posts. Posts use the existing Game Time community board and notification service.
+- **Leagues:** create a league once with a permanent ID, then create saved series, seasons and one-off events. Existing league IDs, branding, payment connections and series are preserved.
+- **Match Control:** any member can create a free, one-off practice tournament. Tournaments, agreed scrimmages, challenges and saved device sessions lead into the existing clocks and scoring controls.
+
+Ranked tournaments require a saved league or a venue verified by PBN. Only league and verified venue owners can create series and seasons. Practice tournaments are always free: the API rejects positive entry fees, payment links, reported payments and manual payment verification. Event organizer/type/collection changes lock once entries or official results exist.
 
 Field ownership remains subject to PBN verification. Managing an event at a venue does not grant permission to post as that field. Server permissions continue to govern event control and private event codes. The app keeps its existing bundle ID, links, saved workspaces and NDA product identifier so current users can upgrade.
 

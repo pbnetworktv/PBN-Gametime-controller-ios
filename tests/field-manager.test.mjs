@@ -50,7 +50,7 @@ test('verified field owners preview a community update before publishing with na
   const h = await controllerHarness(hubServer()); t.after(h.close);
   h.api.route('field-hub'); await settle();
   let doc = h.window.document;
-  assert.equal(doc.querySelector('.desk-page-heading h1').textContent, 'Fields & community');
+  assert.equal(doc.querySelector('.desk-page-heading h1').textContent, 'Venues & community');
   assert.ok(doc.querySelector('.fm-field-cards').textContent.includes('Test Field'));
   doc.querySelector('[data-fm-action="new-post"]').click();
   fill(h, '#fmPostForm [name="title"]', 'Friday night <img src=x>');

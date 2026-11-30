@@ -30,8 +30,8 @@ test("Event Desk filters actual public listings and keeps account collections na
   doc.querySelector('[data-filter="drafts"]').click();
   assert.ok(visibleIds(doc).includes("private-cup"), "publishing a match schedule does not make its event a public listing");
   doc.querySelector('[data-route="event-library"]').click(); await settle();
-  assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Leagues & events");
-  assert.deepEqual(visibleIds(doc).sort(), ["local-cup", "private-cup", "published-cup"]);
+  assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Leagues");
+  assert.deepEqual(visibleIds(doc).sort(), []);
   doc.querySelector('[data-route="scrimmage-library"]').click(); await settle();
   assert.deepEqual(visibleIds(doc), ["ready-match"]);
   assert.equal(doc.querySelector('[aria-current="page"]').dataset.route, "match-control");

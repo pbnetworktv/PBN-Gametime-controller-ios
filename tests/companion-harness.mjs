@@ -59,6 +59,7 @@ export async function controllerHarness(handler = () => undefined, {waitForReady
       if (request.path.endsWith("/controller-setups")) return response({items:[]});
       if (request.path.endsWith("/controller-events")) return response([]);
       if (request.path.endsWith("/staff/mine")) return response({ active: null });
+      if (request.path.endsWith("/organizers")) return response({leagues:[],fields:[],programs:[]});
       if (request.path === "/api/fields/hub") return response({ fields: [], owned: [], claims: [], posts: [] });
       if (request.path.endsWith("/field-community")) return response({ events: [] });
       throw Error("Unexpected native request: " + request.path);

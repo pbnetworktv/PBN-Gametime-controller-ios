@@ -114,7 +114,8 @@ test('quick tournament shows visibility and aligns the same-day end date', async
   fill(harness.window, '#setup-date', '2030-06-04', true);
   assert.equal(doc.querySelector('#setup-endDate').value, '2030-06-04');
   fill(harness.window, '#setup-fieldId', 'field-1');fill(harness.window, '#setup-name', 'Summer Cup');fill(harness.window, '#setup-teams', 'Alpha\nBravo');
-  fill(harness.window,'#officialRegistration-leagueName','QA League');
+  assert.equal(doc.querySelector('#officialRegistration-competitionType').value,'PRACTICE');
   click(harness.window, '[data-setup-action="save"]');await settle();
   assert.equal(command.endDate, command.date);assert.equal(command.visibility, 'PUBLIC');
 });
+
