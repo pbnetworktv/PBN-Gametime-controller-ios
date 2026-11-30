@@ -83,6 +83,9 @@ export function renderControllerView(view) {
         <button type="button" class="arena-button arena-clock-button" data-action="base"${disabled(view.baseEnabled && !view.settled)}>Base</button>
         <button type="button" class="arena-button arena-clock-button" data-action="pause"${disabled(view.pauseEnabled && !view.settled)}>${icon(view.paused ? "play" : "pause")}<span>${view.paused ? "Resume" : "Pause"}</span></button>
       </div>
+      <div class="arena-towel-controls" role="group" aria-label="Operator towel controls">${['left','right'].map(side=>`<button type="button" class="arena-button arena-towel" data-action="manual-towel" data-side="${side}"${disabled(view.towelEnabled&&!view.settled)}>Towel · ${escape(side==='left'?active.leftName:active.rightName)}</button>`).join('')}</div>
+      ${view.towelNotice?`<p class="arena-towel-notice" role="alert">${escape(view.towelNotice)}</p>`:''}
+      <button type="button" class="arena-button arena-connections" data-action="field-connections">Pit screens & phone controls</button>
       ${view.hasTimeouts ? `<button type="button" class="arena-button arena-timeout" data-action="team-timeouts"${disabled(view.timeoutEnabled && !view.settled)}>Team timeout</button>` : ""}
       <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled)}>${label}</button>`).join("")}</div></div>
 

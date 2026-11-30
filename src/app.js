@@ -8,6 +8,7 @@ import { staffInviteFromLink, staffInviteLink } from "./staff-invite.js";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { controllerDeckStyle,raceToComplete,applyMatchTerms,useTeamTimeout } from "./controller-rules.js";
 import { beginPointDraft, normalizePointDraft, selectPointType, adjustPointScore, previewPointScore, commitPointDraft } from "./point-flow.js";
+import {towelPoint, captainTimeout, fieldPointKey} from "./towel-flow.js";
 import { renderControllerView, isFinalBreakCountdown } from "./controller-view.js";
 import { createControllerAudio, isAudioCancellation } from "./controller-audio.js";
 
@@ -209,6 +210,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let staffManagementError = "";
   let staffRoleRequest = null;
   let staffMineView = null;
+  let fieldPollBusy=false;
+  const fieldOperatorDevice=crypto.randomUUID();
+  let fieldLinks=[];
+  let fieldLinkUrls=new Map();
   let conflictPreview = null;
   let pendingStaffInvite = null;
   let staffAuthReady = false;
@@ -1638,6 +1643,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         clock: state.event?.matchTerms?.mode === "RACE_TO" ? "TO " + state.event.matchTerms.raceTo : formatMs(next.gameMs)
       } : null,
       phase: c.phase,
+      towelEnabled: !locked && c.phase === "POINT_LIVE",
+      towelNotice: pending && c.lastTowel?.pointId===c.pointDraft?.id ? "TOWEL — "+c.lastTowel.teamName+". Referee: decide the point below." : "",
       selectedType: kind,
       baseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED"].includes(c.phase),
       pauseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase),
@@ -1885,7 +1892,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     finally {if(generation===accountGeneration){publishingListing=false;save();render();}}
   }
   function renderSettings() {
-    page(`${topbar("Settings", "command-home")}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started and Game Stopped.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    page(`${topbar("Settings", "command-home")}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
@@ -2042,12 +2049,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   function speak(text, options) {
-    void controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved"].includes(String(text).trim().toLowerCase()) ? 3 : 0 });
+    void controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved", "towel", "team timeout"].includes(String(text).trim().toLowerCase()) ? 3 : 0 });
   }
   function testAnnouncements() {
     stopControllerAudio();
     void unlockCueAudio();
-    ["Base", "Point approved", "Point reversed", "No points", "Game started", "Game stopped"].forEach((text, index) => speak(text, { interrupt: index === 0 }));
+    ["Base", "Point approved", "Point reversed", "No points", "Game started", "Game stopped", "Towel", "Team timeout"].forEach((text, index) => speak(text, { interrupt: index === 0 }));
   }
   function snapshotController() {
     const { undoStack, ...current } = state.controller;
@@ -2090,6 +2097,89 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (paused) speak("Game stopped");
     else if (c.phase === "POINT_LIVE") speak("Game started");
     renderController();
+  }
+  function applyCaptainTimeout(teamId,request=null){
+    if(controllerEditingLocked())return;
+    const c=state.controller;
+    if(request&&(request.matchId!==c.activeMatch?.id||request.pointKey!==fieldPointKey(c)))return;
+    try{
+      const remaining=c.activeAnchor?.kind==='break'?anchoredRemaining(c.activeAnchor):c.breakMs;
+      const next=captainTimeout(c,c.matchTerms||state.event.matchTerms,teamId,remaining,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR'});
+      stopControllerAudio();snapshotController();next.undoStack=c.undoStack;state.controller=next;
+      logAction('TEAM_TIMEOUT',next.lastTeamTimeout);speak('Team timeout');
+      if(modal.open&&!request)modal.close();renderController();
+      if(request)void flushControllerSync();
+    }catch(error){toast(error.message);}
+  }
+  function manualTowel(side,request=null) {
+    if(controllerEditingLocked())return;
+    const c=state.controller,m=c.activeMatch;
+    const teamId=request?.teamId ?? (side==='left'?m?.leftPhysicalTeamId:side==='right'?m?.rightPhysicalTeamId:null);
+    if(request&&(request.matchId!==m?.id||request.pointKey!==fieldPointKey(c)))return;
+    try{
+      const next=towelPoint(c,teamId,c.activeAnchor?anchoredRemaining(c.activeAnchor):c.gameMs,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR'});
+      stopControllerAudio();snapshotController();next.undoStack=c.undoStack;state.controller=next;
+      logAction('TOWEL',{...next.lastTowel,gameMs:next.gameMs});speak('Towel');renderController();
+      if(request)void flushControllerSync();
+    }catch(error){toast(error.message);}
+  }
+  async function fieldRequest(body,method='POST'){
+    const eventId=state.activeEventId,generation=accountGeneration;
+    const session=await readSecureSession();
+    if(!hasMemberSession(session)||state.event?.source!=='PBN')throw Error('Save this event to GameTime and sign in before connecting field devices.');
+    const result=await authRequest('/api/game-time/player/controller/'+encodeURIComponent(eventId)+'/connections',{method,...body?{body:JSON.stringify(body)}:{}},session.token);
+    if(eventId!==state.activeEventId||generation!==accountGeneration)throw Error('The active event changed.');
+    return result;
+  }
+  function fieldConnectionMarkup(){
+    const match=state.controller.activeMatch;
+    const shared=state.event?.source==='PBN';
+    return '<h2>Pit screens & phone controls</h2><p>Internet access is required on every device. Keep this operator’s Match Control open and connected. Links expire after 12 hours.</p><p>TV links only display scores and clocks. Captain phone links can towel or call a remaining timeout for their assigned team in this match. Timeouts are available between points. Treat phone links like a physical team key.</p>'+(!shared?'<p>Save this event to GameTime first to connect devices.</p><button type="button" class="primary wide" data-action="publish-event">SAVE EVENT TO GAMETIME</button>':'<div class="button-row"><button type="button" class="primary" data-action="create-field-link" data-role="PIT">ADD PIT SCREEN</button></div>'+ (match?'<div class="button-row">'+[[match.leftTeamId,match.leftTeam],[match.rightTeamId,match.rightTeam]].map(([id,name])=>'<button type="button" class="secondary" data-action="create-field-link" data-role="TOWEL" data-team-id="'+escapeHtml(id)+'">CAPTAIN PHONE · '+escapeHtml(name)+'</button>').join('')+'</div>':'')+fieldLinks.filter(link=>!link.revoked&&link.expiresAt>Date.now()).map(link=>{
+      const url=fieldLinkUrls.get(link.id),name=link.role==='PIT'?'Pit display':('Captain controls · '+(link.teamId===match?.leftTeamId?match.leftTeam:link.teamId===match?.rightTeamId?match.rightTeam:'Previous match'));
+      return '<section class="field-link-row"><strong>'+escapeHtml(name)+'</strong><small>Expires '+escapeHtml(new Date(link.expiresAt).toLocaleTimeString())+'</small>'+(url?'<input readonly aria-label="Private field connection link" value="'+escapeHtml(url)+'"><button type="button" class="secondary" data-action="copy-field-link" data-link-id="'+escapeHtml(link.id)+'">COPY LINK</button>':'<p>Link is hidden after reopening. Revoke and create another if needed.</p>')+'<button type="button" class="danger" data-action="revoke-field-link" data-link-id="'+escapeHtml(link.id)+'">REVOKE</button></section>';
+    }).join(''))+'<p class="field-connection-state" id="fieldConnectionStatus" role="status">'+(state.sync.error?'Match sync needs attention.':shared?'Opening field connections…':'Local practice stays on this device.')+'</p>';
+  }
+  function renderFieldConnections(){modalBody.dataset.fieldConnections=state.activeEventId;modalBody.innerHTML=fieldConnectionMarkup();modal.showModal();}
+  async function showFieldConnections(){
+    fieldLinks=[];renderFieldConnections();
+    if(state.event?.source!=='PBN')return;
+    const eventId=state.activeEventId;
+    try{const result=await fieldRequest(null,'GET');fieldLinks=result.links;state.connection.fieldDevices ||= {};state.connection.fieldDevices[eventId]=true;save();if(modal.open&&modalBody.dataset.fieldConnections===eventId){renderFieldConnections();const status=$('#fieldConnectionStatus');if(status)status.textContent='Ready to connect. Keep Match Control open.';}}
+    catch(error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent=error.message;}
+  }
+  async function createFieldLink(role,teamId){
+    if(fieldPollBusy)return toast('The field connection is updating. Try again.');
+    fieldPollBusy=true;
+    try{
+      await flushControllerSync();
+      if(state.sync.pending||state.sync.inFlight||state.sync.error||state.sync.conflict)throw Error('Save the latest match successfully before creating a connection.');
+      const result=await fieldRequest({action:'CREATE',role,teamId});
+      const url=new URL('/game-time-controller/field-screen.html',authApiOrigin());
+      url.hash=new URLSearchParams({event:state.activeEventId,key:result.token}).toString();
+      fieldLinkUrls.set(result.link.id,url.href);fieldLinks.push(result.link);
+      state.connection.fieldDevices ||= {};state.connection.fieldDevices[state.activeEventId]=true;save();renderFieldConnections();
+      if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Copy this private link to the intended device. It is shown only during this session.';
+    }catch(error){toast(error.message);}finally{fieldPollBusy=false;}
+  }
+  async function revokeFieldLink(linkId){
+    try{await fieldRequest({action:'REVOKE',linkId});fieldLinks=fieldLinks.filter(l=>l.id!==linkId);fieldLinkUrls.delete(linkId);renderFieldConnections();toast('Field connection revoked.');}catch(error){toast(error.message);}
+  }
+  async function copyFieldLink(linkId){
+    const url=fieldLinkUrls.get(linkId);if(!url)return;
+    try{await navigator.clipboard.writeText(url);toast('Private device link copied.');}catch{toast('Select and copy the link shown above.');}
+  }
+  async function pollFieldConnections(){
+    if(fieldPollBusy||document.hidden||state.route!=='live-controller'||!state.authenticated||state.event?.source!=='PBN'||!state.connection?.fieldDevices?.[state.activeEventId]||controllerEditingLocked())return;
+    if(syncBusy||state.sync.pending||state.sync.inFlight||state.sync.error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Waiting for match sync. Phone towel controls are unavailable.';return;}
+    fieldPollBusy=true;
+    const eventId=state.activeEventId,pointKey=fieldPointKey(state.controller),generation=accountGeneration;
+    try{
+      const result=await fieldRequest({action:'POLL',deviceId:fieldOperatorDevice,pointKey,phase:state.controller.phase,matchId:state.controller.activeMatch?.id});
+      if(eventId!==state.activeEventId||pointKey!==fieldPointKey(state.controller)||generation!==accountGeneration||document.hidden||state.route!=='live-controller'||controllerEditingLocked())return;
+      if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Field devices connected. Keep Match Control open.';
+      if(result.requests?.length){const command=result.requests[0];if(command.control==='TIMEOUT')applyCaptainTimeout(command.teamId,command);else manualTowel(null,command);}
+    }catch(error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent=error.message;}
+    finally{fieldPollBusy=false;}
   }
   function base() {
     if (controllerEditingLocked()) return;
@@ -2884,23 +2974,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       renderMasterSchedule();
     } else if (action === "start-break") startBreak();
     else if (action === "team-timeout") {
-      if (controllerEditingLocked()) return;
-      try {
-        const c = state.controller;
-        const remaining = c.activeAnchor?.kind === "break" ? anchoredRemaining(c.activeAnchor) : c.breakMs;
-        const next = useTeamTimeout(c, c.matchTerms || state.event.matchTerms, button.dataset.side, remaining);
-        snapshotController();
-        next.undoStack = state.controller.undoStack;
-        state.controller = next;
-        if (next.phase === "BREAK_RUNNING") startAnchor("break", next.breakMs);
-        logAction("TEAM_TIMEOUT", { side: button.dataset.side });
-        modal.close();
-        renderController();
-      } catch (error) {
-        toast(error.message);
-      }
+      const match=state.controller.activeMatch;
+      applyCaptainTimeout(button.dataset.side==='left'?match?.leftPhysicalTeamId:match?.rightPhysicalTeamId);
     } else if (action === "pause") pauseClock();
     else if (action === "base") base();
+    else if (action === "manual-towel") manualTowel(button.dataset.side);
+    else if (action === "field-connections") void showFieldConnections();
+    else if (action === "create-field-link") void createFieldLink(button.dataset.role,button.dataset.teamId);
+    else if (action === "revoke-field-link") void revokeFieldLink(button.dataset.linkId);
+    else if (action === "copy-field-link") void copyFieldLink(button.dataset.linkId);
     else if (action === "point-type") choosePointType(button.dataset.kind);
     else if (action === "team-timeouts") showControllerTools();
     else if (action === "add-registration-division" || action === "remove-registration-division") {
@@ -3030,6 +3112,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     void refreshRemoteEvents();
     queueControllerSync();
   });
+  setInterval(() => { void pollFieldConnections(); },700);
   setInterval(() => {
     if (document.hidden || modal.open) return;
     if (state.route === "join-staff" && staffPreview?.own?.current && !staffBusy) void lookupStaffEvent(staffCode, staffDay, true);
@@ -3052,6 +3135,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   } else if (isHostedController()) openStaffInvite(window.location.href);
   restoreAuthSession();
 })();
+
 
 
 
