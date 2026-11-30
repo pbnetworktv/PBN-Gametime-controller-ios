@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { JSDOM } from "jsdom";
 import { controllerHarness, response, settle, deferred } from "./companion-harness.mjs";
-import { createFieldManager, belongsToField } from "../src/field-manager.js";
+import { createFieldManager, belongsToField, managerMatchesView } from "../src/field-manager.js";
 
 const fieldA = { id: 'field-a', name: 'Test Field', city: 'Test City', state: 'MO' };
 const fieldB = { id: 'field-b', name: 'Test Field', city: 'Another City', state: 'MO' };
@@ -35,6 +35,16 @@ function fill(harness, selector, value) {
 }
 const submit = (harness, selector) => harness.window.document.querySelector(selector).dispatchEvent(new harness.window.Event('submit', { bubbles: true, cancelable: true }));
 const posts = harness => harness.requests.filter(request => request.path === '/api/fields/hub' && request.method === 'POST');
+
+test('Match Control only asks for agreements that are still active', () => {
+  const waiting = { id: 'waiting', kind: 'SCRIMMAGE', name: 'Coach confirmation needed', status: 'AWAITING_CONFIRMATION', statusLabel: 'Waiting for coach confirmation', canControl: false, visibility: 'COMMUNITY', gameTimePath: '/scrimmages?event=waiting' };
+  const closed = ['CLOSED', 'WITHDRAWN', 'CANCELED', 'VOIDED', 'SETTLED', 'READY', 'REVIEW'].map(status => ({ ...waiting, id: status, status, name: 'Ended ' + status }));
+  const render = pending => managerMatchesView({ state: {}, rows: [], pending, eventSummary: () => '', savedSummary: () => '' });
+  const html = render([waiting, ...closed]);
+  assert.ok(html.includes('Coach confirmation needed'));
+  for (const item of closed) assert.ok(!html.includes(item.name));
+  assert.ok(!render(closed).includes('Waiting for an agreement'));
+});
 
 test('verified field owners preview a community update before publishing with native authentication', async t => {
   const h = await controllerHarness(hubServer()); t.after(h.close);
