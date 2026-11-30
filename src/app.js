@@ -20,12 +20,14 @@ import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, 
 import { calendarDate, calendarToday, calendarMonthDate, initialCalendarDate, shiftCalendarDay, shiftCalendarMonth } from "./desk-calendar.js";
 import { eventListingControls } from "./event-listing-controls.js";
 import { createFieldManager, managerMatchesView } from "./field-manager.js";
+import { createOrganizerManager } from "./organizer-manager.js";
 import { tournamentPairings, scheduleTournament } from "./tournament-schedule.js";
 import { completedMatches, nextEventMatch, eventStandings } from "./event-progress.js";
 
 (() => {
   "use strict";
   let managerLeagueFilter = "", managerMatchFilter = "all";
+  let newEventRegistrationDraft = null;
   const STORAGE_KEY = "pbn_game_time_controller_v3";
   const EVENT_LOG_KEY = "pbn_game_time_action_log_v1";
   const VENUE_DIRECTORY_KEY = "pbn_controller_venue_directory_v1";
@@ -422,6 +424,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     accountGeneration += 1;
     fieldManager.reset();
+    organizerManager.reset(); newEventRegistrationDraft = null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
     publishingEvent = false;
     publishingListing = false;
@@ -546,7 +549,20 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     navigate: route,
     events: () => state.remoteEvents || []
   });
-  function renderFieldHub() { page(fieldManager.fieldsView(), 'command-home', 'command-screen field-manager-screen'); }
+  const organizerManager = createOrganizerManager({
+    root: app, stamp: () => `${state.ownerUserId}:${accountGeneration}`,
+    request: async (path, options = {}) => {
+      const generation=accountGeneration, owner=state.ownerUserId, session=await readSecureSession();
+      if(generation!==accountGeneration||owner!==state.ownerUserId||state.authMode!=='member'||!hasMemberSession(session))throw Error('Sign in to manage your organizers.');
+      const value=await authRequest(path,options,session.token);
+      if(generation!==accountGeneration||owner!==state.ownerUserId)throw Error('The signed-in account changed.');
+      return value;
+    },
+    changed: () => { if(!startupLoading&&!modal.open&&['field-hub','event-library','command-home'].includes(state.route))render(); },
+    member: () => state.member,
+    openTournament: preset => showNewEventSetup(preset)
+  });
+  function renderFieldHub() { const m=fieldManager.snapshot();page(fieldManager.fieldsView()+(m.mode!=='post'?organizerManager.fieldView(m.selected):''), 'command-home', 'command-screen field-manager-screen'); }
   function renderMatchControl() {
     const pending = (state.remoteSetups || []).filter(item => item.kind !== 'TOURNAMENT' && !item.canControl && item.visibility !== 'DELETED');
     page(managerMatchesView({ state, rows: deskItems(state), pending, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, filter: managerMatchFilter, loading: remoteEventsLoading, error: remoteEventsError }), 'command-home', 'command-screen field-manager-screen');
@@ -619,7 +635,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const generation = accountGeneration;
     if (!await ensureControllerNda() || generation !== accountGeneration) return false;
     controllerLoading('Loading your fields and events…',.5);
-    await Promise.all([loadRemoteEvents(token), fieldManager.load()]);
+    await Promise.all([loadRemoteEvents(token), fieldManager.load(), organizerManager.load()]);
     if (generation !== accountGeneration) return false;
     controllerLoading('Loading your event roles…',.7);
     await loadStaffMine();
@@ -774,6 +790,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     save();
     render();
     if (name === "field-hub") void fieldManager.load(true);
+    if (["field-hub", "event-library"].includes(name)) void organizerManager.load(true);
     if (["command-home", "event-library", "scrimmage-library", "field-hub", "match-control"].includes(name)) {
       void refreshRemoteEvents();
       void loadStaffMine();
@@ -850,7 +867,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!calendarDate(deskCalendar.selectedDate)) deskCalendar.selectedDate = initialCalendarDate(deskScheduleItems(state));
     const sameView = app.querySelector("[data-desk-view]")?.dataset.deskView === view;
     const scroll = sameView ? app.querySelector(".app-shell")?.scrollTop || 0 : 0;
-    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter, calendar: deskCalendar, manager: fieldManager.snapshot(), leagueFilter: managerLeagueFilter }), "command-home", "command-screen");
+    page((view==='events'?organizerManager.leaguesView():'')+companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter, calendar: deskCalendar, manager: fieldManager.snapshot(), leagueFilter: managerLeagueFilter }), "command-home", "command-screen");
     if (scroll && app.querySelector(".app-shell")) app.querySelector(".app-shell").scrollTop = scroll;
   }
   function renderSavedSession(eventId, workspace) {
@@ -866,12 +883,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const details = !eventSettingsLocked(event) && settings ? settings : event;
     return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label });
   }
-  function renderLeagues() {
-    page(`${topbar("My Leagues", "login")}<section class="card hero"><span class="eyebrow">CURRENT ORGANIZATION</span><h2>${state.league.name}</h2><p>${state.league.season} · one event ready for testing</p><button class="primary wide" data-route="league-home">OPEN LEAGUE</button></section><div class="section-title"><h2>Other leagues</h2></div><div class="card empty">Connect the PBN backend to load additional organizations.</div>`, null);
-  }
-  function renderLeagueHome() {
-    page(`${topbar(state.league.name, "leagues")}<section class="card hero"><span class="eyebrow">${state.league.season}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.date)} · ${escapeHtml(state.event.venue)}</p><button class="primary wide" data-route="event-dashboard">OPEN EVENT</button></section><div class="section-title"><h2>League actions</h2></div><div class="grid"><button class="menu-card" data-route="teams"><span class="count">${state.teams.length}</span><strong>Teams</strong><small>Review event teams</small></button><button class="menu-card" data-route="divisions"><span class="count">${state.divisions.length}</span><strong>Divisions</strong><small>Formats and assignments</small></button></div>`, null);
-  }
+  function renderLeagues() { state.route='event-library';renderCommandHome(); }
+  function renderLeagueHome() { state.route='event-library';renderCommandHome(); }
   function eventCodeControl() {
     const code = state.event?.canViewEventCode === true ? state.event.eventCode : null;
     if (typeof code !== "string" || !/^[A-Z0-9]{6}$/.test(code)) return "";
@@ -1734,8 +1747,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     page(`${topbar("Publish to GameTime")}<section class="card"><h2>${escapeHtml(state.event.name)}</h2><p>${state.event.publishedToGameTime ? "Published in GameTime. Players and teams can register on the event page." : "Publishing opens registration and adds this event to PBN Events and its venue on the map. You can publish before teams or a schedule are ready."}</p>
       ${!state.event.fieldId ? '<p class="form-note">Choose a registered venue in Event Settings to appear on the map.</p><button class="secondary wide" data-route="event-settings">CHOOSE VENUE</button>' : ''}
       ${state.authMode !== "member" ? '<p class="form-note">Sign in with your PBN account to publish and upload layouts. Your private draft stays saved on this device.</p><button class="primary wide" data-route="settings">ACCOUNT SETTINGS</button>' : ''}
-      ${tournament ? `<form id="publicationForm">${registrationFields("publicationRegistration",state.event.registrationProfile || defaultRegistrationProfile(state.event.startDate))}<button type="button" class="secondary wide" data-action="add-registration-division">ADD DIVISION</button><div class="field"><label for="eventWebsite">Event website (optional)</label><input id="eventWebsite" type="url" maxlength="2000" placeholder="https://" value="${escapeHtml(details.websiteUrl || '')}"></div><div class="field"><label for="eventPaypal">PayPal payment link (optional)</label><input id="eventPaypal" type="url" maxlength="2000" placeholder="https://paypal.me/…" value="${escapeHtml(details.paypalUrl || '')}"></div><p class="muted">Registration is saved in GameTime. Payments open your PayPal link; payment confirmation is handled by the organizer.</p></form>
-      <div class="field"><label for="eventLeagueLogo">League logo (PNG, JPEG or WebP)</label><input id="eventLeagueLogo" type="file" accept="image/jpeg,image/png,image/webp"></div>${state.event.registrationProfile?.leagueLogoUrl ? `<img src="${escapeHtml(state.event.registrationProfile.leagueLogoUrl)}" alt="League logo" style="max-width:140px;max-height:90px;object-fit:contain">` : ""}<h3>Field layouts</h3><p class="muted">Upload up to eight images. Players can open each layout from the GameTime event page.</p>${(details.layouts || []).map(layout => `<div class="list-row"><span>${escapeHtml(layout.name)}</span><button type="button" class="secondary" data-action="remove-event-layout" data-layout="${escapeHtml(layout.id)}"${publishingListing ? ' disabled' : ''}>Remove</button></div>`).join('')}
+      ${tournament ? `<form id="publicationForm">${registrationFields("publicationRegistration",state.event.registrationProfile || defaultRegistrationProfile(state.event.startDate),organizerManager.context())}<button type="button" class="secondary wide" data-action="add-registration-division">ADD DIVISION</button><div class="field"><label for="eventWebsite">Event website (optional)</label><input id="eventWebsite" type="url" maxlength="2000" placeholder="https://" value="${escapeHtml(details.websiteUrl || '')}"></div><div class="field" data-event-payment${state.event.registrationProfile.competitionType==='RANKED'?'':' hidden'}><label for="eventPaypal">PayPal payment link (optional)</label><input id="eventPaypal" type="url" maxlength="2000" placeholder="https://paypal.me/…" value="${escapeHtml(details.paypalUrl || '')}"></div><p class="muted">Registration is saved in GameTime. Payments open your PayPal link; payment confirmation is handled by the organizer.</p></form>
+      <div class="field" data-event-brand${state.event.registrationProfile.organizerType!=='PERSONAL'?'':' hidden'}><label for="eventLeagueLogo">Organizer logo (PNG, JPEG or WebP)</label><input id="eventLeagueLogo" type="file" accept="image/jpeg,image/png,image/webp"></div>${state.event.registrationProfile?.leagueLogoUrl ? `<img src="${escapeHtml(state.event.registrationProfile.leagueLogoUrl)}" alt="League logo" style="max-width:140px;max-height:90px;object-fit:contain">` : ""}<h3>Field layouts</h3><p class="muted">Upload up to eight images. Players can open each layout from the GameTime event page.</p>${(details.layouts || []).map(layout => `<div class="list-row"><span>${escapeHtml(layout.name)}</span><button type="button" class="secondary" data-action="remove-event-layout" data-layout="${escapeHtml(layout.id)}"${publishingListing ? ' disabled' : ''}>Remove</button></div>`).join('')}
       <div class="field"><label for="eventLayouts">Add layout images</label><input id="eventLayouts" type="file" accept="image/jpeg,image/png,image/webp" multiple${publishingListing ? ' disabled' : ''}></div>
       ${state.authMode === "member" ? `<button type="button" class="secondary wide" data-action="save-event-details"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : 'SAVE DETAILS & UPLOAD LAYOUTS'}</button><p class="muted">Saving uploads connects a private shared draft. Use Publish when it is ready for players.</p><button class="primary wide" data-action="publish-public-event"${publishingListing ? ' disabled' : ''}>${publishingListing ? 'SAVING…' : state.event.publishedToGameTime ? 'UPDATE PUBLIC LISTING' : 'PUBLISH TO GAMETIME'}</button>` : ''}` : ''}
       ${state.event.publishedToGameTime ? `<a class="companion-return" href="https://www.pbnetwork.tv/game-time/app/events/community/${encodeURIComponent(state.activeEventId)}">OPEN EVENT IN GAMETIME</a>` : ''}
@@ -1757,9 +1770,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (publishingListing || state.authMode !== 'member') return;
     const form=$('#publicationForm');if (!form?.reportValidity()) return;
     if (publish && !state.event.fieldId) return toast('Choose a registered venue in Event Settings before publishing.');
-    const input={websiteUrl:$('#eventWebsite').value.trim(),paypalUrl:$('#eventPaypal').value.trim(), ...(removeLayoutId ? {removeLayoutId} : {})};
-    const registrationProfile=readRegistrationFields('publicationRegistration',state.event.registrationProfile || {});
-    const logo=$('#eventLeagueLogo')?.files?.[0];
+    const input={websiteUrl:$('#eventWebsite').value.trim(),paypalUrl:state.event.registrationProfile?.competitionType==='RANKED'?$('#eventPaypal').value.trim():'', ...(removeLayoutId ? {removeLayoutId} : {})};
+    const registrationProfile=readRegistrationFields('publicationRegistration',state.event.registrationProfile || {},organizerManager.context());
+    const logo=registrationProfile.organizerType!=='PERSONAL'?$('#eventLeagueLogo')?.files?.[0]:null;
     const files=Array.from($('#eventLayouts')?.files || []);
     state.event.registrationProfile=registrationProfile;save();
     if (files.length+(state.event.publication?.layouts?.length || 0)>8) return toast('An event can have up to eight layout images.');
@@ -2300,8 +2313,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     logAction("SAVED_SESSION_OPENED", { eventId });
     route(state.session.active && state.controller.activeMatch ? "live-controller" : "event-dashboard");
   }
-  function showNewEventSetup() {
+  function showNewEventSetup(preset = {}) {
     const date = localDateValue();
+    newEventRegistrationDraft={...defaultRegistrationProfile(date),...preset};
     modalBody.innerHTML = `<h2>Start New Event</h2><p class="muted">Build your tournament privately. Add your existing teams, choose the rules and playing fields, then publish to GameTime only when you are ready.</p>
     ${state.session?.active ? `<p class="muted">Creating this event pauses and saves your current session so you can return to it.</p>` : ""}
     <div class="field-grid">
@@ -2315,7 +2329,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ${selectField("eventPointLimit", "Race-to points", numberOptions(1, 7, (n) => `${n} ${n === 1 ? "point" : "points"}`), 3)}
       ${selectField("newEventDeck", "Deck style", [["single", "Single deck"], ["split", "Split deck"]], "single")}
       ${selectField("newEventField", "Number of playing fields", numberOptions(1, 32, (n) => `${n} fields`), 1)}
-      ${registrationFields("newEventRegistration",defaultRegistrationProfile(date))}
+      ${registrationFields("newEventRegistration",newEventRegistrationDraft,organizerManager.context())}
       <div class="field setup-full"><label for="newEventTeams">Existing teams (optional) — one team per line</label><textarea id="newEventTeams" rows="6" maxlength="5184" placeholder="Team 1&#10;Team 2&#10;Team 3"></textarea></div>
       ${selectField("newEventDraw", "Match draw", [["ROUND_ROBIN", "Round robin — every team plays every other team"], ["OPENING_ROUND", "Opening pairs — list teams in bracket order"]], "ROUND_ROBIN")}
       ${tournamentTimingFields("newEvent")}<p class="muted setup-full">Leave teams empty to publish and collect registrations first. Opening pairs use your list order; round robin gives every team the same opponents.</p>
@@ -2337,7 +2351,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const deckStyle = $("#newEventDeck").value;
     const fieldCount = Number($("#newEventField").value);
     const fieldName = "Field 1";
-    const registrationProfile=readRegistrationFields("newEventRegistration");
+    const registrationProfile=readRegistrationFields("newEventRegistration",newEventRegistrationDraft||{},organizerManager.context());
     const divisionName = registrationProfile.divisions[0].name.trim();
     const teams = $("#newEventTeams").value.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
     const eventId = `local-event-${crypto.randomUUID()}`;
@@ -2575,6 +2589,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     save();
     accountGeneration += 1;
     fieldManager.reset();
+    organizerManager.reset(); newEventRegistrationDraft=null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
     staffAuthReady = false;
     publishingEvent = false;
@@ -2815,7 +2830,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "point-type") choosePointType(button.dataset.kind);
     else if (action === "team-timeouts") showControllerTools();
     else if (action === "add-registration-division" || action === "remove-registration-division") {
-      const profile=readRegistrationFields('publicationRegistration',state.event.registrationProfile || {});
+      const profile=readRegistrationFields('publicationRegistration',state.event.registrationProfile || {},organizerManager.context());
       if(action === 'add-registration-division') { if(profile.divisions.length>=16)return toast('An event can have up to 16 divisions.');profile.divisions.push(newRegistrationDivision('Division '+(profile.divisions.length+1),state.event.startDate)); }
       else profile.divisions=profile.divisions.filter(d=>d.id!==button.dataset.division);
       state.event.registrationProfile=profile;save();renderPublishing();
@@ -2849,6 +2864,19 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "team-detail") toast("Roster details belong to the future player app.");
   });
   document.addEventListener("change", (event) => {
+    const registration=event.target.closest('[data-registration-prefix]');
+    if(registration&&['organizerKey','competitionType','eventScope'].includes(event.target.dataset.registration)&&registration.dataset.registrationPrefix!=='officialRegistration'){
+      const prefix=registration.dataset.registrationPrefix, previous=prefix==='newEventRegistration'?newEventRegistrationDraft:state.event.registrationProfile;
+      const next=readRegistrationFields(prefix,previous||{},organizerManager.context());
+      if(event.target.dataset.registration==='organizerKey'){next.eventScope='ONE_OFF';next.seriesId=null;next.seriesName='';next.seasonId=null;next.seasonName='';}
+      if(prefix==='newEventRegistration')newEventRegistrationDraft=next;else{state.event.registrationProfile=next;save();}
+      registration.outerHTML=registrationFields(prefix,next,organizerManager.context());
+      if(prefix==='publicationRegistration'){
+        const payment=app.querySelector('[data-event-payment]');if(payment)payment.hidden=next.competitionType!=='RANKED';
+        const brand=app.querySelector('[data-event-brand]');if(brand)brand.hidden=next.organizerType==='PERSONAL';
+      }
+      return;
+    }
     if (event.target.matches("[data-desk-month]")) {
       if (!state.authenticated || !ndaApproved) return;
       const date = calendarMonthDate(event.target.value, Number(deskCalendar.selectedDate?.slice(8) || 1));

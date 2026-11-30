@@ -22,8 +22,8 @@ export function deskIcon(name) {
 
 const destinations = [
   ["command-home", "Dashboard", "Home", "home"],
-  ["field-hub", "Fields", "Fields", "home"],
-  ["event-library", "Leagues & events", "Events", "calendar"],
+  ["field-hub", "Venues", "Venues", "home"],
+  ["event-library", "Leagues", "Leagues", "calendar"],
   ["match-control", "Match Control", "Control", "clock"],
   ["settings", "Settings", "More", "more"],
 ];
@@ -93,11 +93,11 @@ export function deskScheduleItems(state, view = "dashboard") {
 
 function companionHomeView({ state, staff, loading, error, eventSummary, savedSummary, listingBusy = false, view = "dashboard", filter = "all", calendar = {}, manager = {}, leagueFilter = "" }) {
   const setups = state.remoteSetups || [], session = state.session || {};
-  const rows = deskItems(state, view);
+  const rows = deskItems(state, view).filter(row=>view!=='events'||row.event.registrationProfile?.organizerType==='LEAGUE'||!row.event.registrationProfile?.organizerType&&Boolean(row.event.registrationProfile?.leagueId||row.event.registrationProfile?.leagueName));
   const sharedIds = new Set((state.remoteEvents || []).map(event => event.id));
   const pending = setups.filter(item => item.visibility !== "DELETED" && !sharedIds.has(item.id) && (view === "dashboard" || isScrimmage(item) === (view === "scrimmages")));
   const deleted = setups.filter(item => item.visibility === "DELETED" && item.canManageListing);
-  const titles = { dashboard: "Dashboard", events: "Leagues & events", scrimmages: "Scrimmages & challenges" };
+  const titles = { dashboard: "Dashboard", events: "League events", scrimmages: "Scrimmages & challenges" };
   const inLeague = item => view !== "events" || !leagueFilter || managerLeagueKey(item.event) === leagueFilter;
   const visible = rows.filter(item => inLeague(item) && (filter === "all" || deskPublication(item.event).key === filter));
   const summary = item => item.local ? savedSummary(item.id, item.workspace) : eventSummary(item.event);

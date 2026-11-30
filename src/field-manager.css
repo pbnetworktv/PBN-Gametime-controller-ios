@@ -1,4 +1,14 @@
 .fm-kicker { margin:0 0 8px; color:#52687c; font-size:.8125rem; font-weight:750; letter-spacing:.1em; text-transform:uppercase; }
+.fm-leagues { margin-bottom:36px; }
+.fm-program-actions { display:flex;flex-wrap:wrap;gap:10px; }
+.fm-program-list article { display:flex;justify-content:space-between;align-items:center;gap:16px;padding:18px 0;border-top:1px solid #dce0e6; }
+.fm-program-list { margin-top:22px; }
+.fm-program-list h3 { margin:8px 0 0; }
+.fm-id-label { display:grid;gap:8px;font-size:.875rem;color:#5c6573; }
+.event-desk .fm-league-id { width:min(100%,470px);min-height:44px;padding:10px 12px;font:400 .875rem/1.5 ui-monospace,monospace;color:#17304b;background:#f4f6f8;border:1px solid #dce0e6;border-radius:6px; }
+.fm-organizer-form { border-top:4px solid #89c732; }
+.event-desk [data-event-payment][hidden], .event-desk [data-event-brand][hidden] { display:none!important; }
+@media(max-width:700px){ .fm-program-list article{flex-wrap:wrap;} .fm-program-actions>button{flex:1 1 auto;} }
 .fm-section-note { color:#5c6573; font-size:.875rem; line-height:1.65; }
 .fm-dashboard-tools { display:grid; gap:8px; }
 .fm-dashboard-tools > button { display:flex; align-items:flex-start; gap:12px; width:100%; padding:12px 4px; border:0; border-radius:6px; background:transparent; text-align:left; color:#122039; cursor:pointer; }
