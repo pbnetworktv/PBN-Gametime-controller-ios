@@ -1,3 +1,4 @@
+import {deleteResourceButton} from './permanent-deletion.js';
 import { htmlText as h } from "./companion-view.js";
 
 const managerBase = 'https://www.pbnetwork.tv/game-time/app';
@@ -36,7 +37,7 @@ function managerDashboardTools(manager = {}) {
 }
 function managerMatchesView({ state, rows, pending = [], eventSummary, savedSummary, filter = 'all', loading = false, error = '' }) {
   const visible = rows.filter(row => filter === 'all' || managerEventKind(row.event) === filter);
-  const awaiting = pending.filter(item => item.canControl !== true && item.visibility !== 'DELETED' && item.kind !== 'TOURNAMENT' && ['AWAITING_CONFIRMATION', 'AWAITING_OPPONENT', 'HOST_FUNDING', 'AWAY_FUNDING'].includes(item.status));
+  const awaiting = pending.filter(item => item.canControl !== true && item.visibility !== 'DELETED' && item.kind !== 'TOURNAMENT' && (item.canDelete === true || ['AWAITING_CONFIRMATION', 'AWAITING_OPPONENT', 'HOST_FUNDING', 'AWAY_FUNDING'].includes(item.status)));
   return '<div class="desk-page-heading"><div><p class="fm-kicker">GAME DAY</p><h1>Match Control</h1><p>Open a match, run a practice clock or check in with event staff.</p></div></div>' +
     (state.session?.active && state.event?.visibility !== 'DELETED' ? '<section class="desk-next desk-resume"><div><span><small>Current match</small><h2>' + h(state.session.label || state.event.name) + '</h2></span></div><button type="button" class="desk-navy-button" data-route="live-controller">Resume match</button></section>' : '') +
     '<div class="fm-match-actions"><button type="button" class="primary" data-action="open-new-event">Create practice tournament</button><button type="button" class="primary" data-action="open-practice">Practice clock</button><button type="button" class="secondary" data-route="join-staff">Join event staff</button><a class="secondary" href="' + managerBase + '/scrimmages" target="_blank" rel="noreferrer">Arrange a scrimmage</a><a class="secondary" href="' + managerBase + '/coin-challenges" target="_blank" rel="noreferrer">Arrange a challenge</a></div>' +
@@ -45,7 +46,7 @@ function managerMatchesView({ state, rows, pending = [], eventSummary, savedSumm
     [['all', 'All'], ['tournament', 'Tournaments'], ['scrimmage', 'Scrimmages'], ['challenge', 'Challenges']].map(([key, label]) => '<button type="button" data-action="filter-manager-matches" data-kind="' + key + '" aria-pressed="' + (filter === key) + '">' + label + '</button>').join('') +
     '</div><div class="desk-event-list">' + visible.map(row => '<div class="desk-record" data-manager-match="' + h(row.id) + '"><span class="fm-match-type">' + h(managerEventKind(row.event)) + '</span>' + (row.local ? savedSummary(row.id, row.workspace) : eventSummary(row.event, 'Open workspace')) + '</div>').join('') +
     (!visible.length ? '<div class="desk-empty"><h3>' + (loading ? 'Loading your matches…' : 'No ' + (filter === 'all' ? 'matches' : filter + 's') + ' yet') + '</h3><p>Agreed Game Time matches and your saved tournaments appear here. You can open a practice clock at any time.</p></div>' : '') + '</div></section>' +
-    (awaiting.length ? '<section class="fm-pending"><h2>Waiting for an agreement</h2><p>Finish the invitation and rules in Game Time before opening match controls.</p>' + awaiting.map(item => '<article><div><strong>' + h(item.name) + '</strong><p>' + h(item.statusLabel) + '</p></div><a class="secondary" href="' + managerBase + h(/^\/(?!\/)/.test(item.gameTimePath || '') ? item.gameTimePath : '/events/mine') + '" target="_blank" rel="noreferrer">Review agreement</a></article>').join('') + '</section>' : '');
+    (awaiting.length ? '<section class="fm-pending"><h2>Game Time matches & requests</h2><p>Review the agreement or permanently delete a match you created.</p>' + awaiting.map(item => '<article><div><strong>' + h(item.name) + '</strong><p>' + h(item.statusLabel) + '</p></div><a class="secondary" href="' + managerBase + h(/^\/(?!\/)/.test(item.gameTimePath || '') ? item.gameTimePath : '/events/mine') + '" target="_blank" rel="noreferrer">Review agreement</a>' + (item.canDelete?deleteResourceButton('EVENT',item.id,item.name):'') + '</article>').join('') + '</section>' : '');
 }
 function belongsToField(event, field, directory) {
   const id = event.fieldId || event.matchTerms?.fieldId;
@@ -142,7 +143,7 @@ function createFieldManager({ root, stamp, request, changed, navigate, notify, e
     if (selected && model.mode !== 'post') {
       const mine = hub.posts.filter(post => post.fieldId === selected.id).sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
       html += '<section class="fm-panel"><div class="fm-section-head"><div><p class="fm-kicker">YOUR COMMUNITY BOARD</p><h2>' + h(selected.name) + '</h2><p>Publish updates for the players following your field.</p></div><button type="button" class="primary" data-fm-action="new-post"' + (busy ? ' disabled' : '') + '>Write an update</button></div>' +
-        (!mine.length ? '<p class="fm-section-note">No posts yet. Share opening hours, field news or your next community day.</p>' : mine.map(post => '<article class="fm-post"><div><span class="fm-status">' + h(post.state === 'PUBLISHED' && Date.parse(post.endsAt) <= Date.now() ? 'Expired' : post.state === 'PUBLISHED' ? 'Published' : post.state === 'HIDDEN' ? 'Unpublished' : 'Draft') + '</span><h3>' + h(post.title) + '</h3><p>' + h(post.body) + '</p><small>' + h(post.kind === 'EVENT' ? niceTime(post.startsAt) : 'Field update') + ' · Expires ' + h(niceTime(post.endsAt)) + '</small></div><div class="fm-post-actions"><button type="button" class="secondary" data-fm-action="edit" data-post-id="' + h(post.id) + '"' + (busy ? ' disabled' : '') + '>Edit</button>' + (post.state === 'PUBLISHED' ? '<button type="button" class="secondary" data-fm-action="hide" data-post-id="' + h(post.id) + '"' + (busy ? ' disabled' : '') + '>Unpublish</button>' : '') + '</div></article>').join('')) + '</section>';
+        (!mine.length ? '<p class="fm-section-note">No posts yet. Share opening hours, field news or your next community day.</p>' : mine.map(post => '<article class="fm-post"><div><span class="fm-status">' + h(post.state === 'PUBLISHED' && Date.parse(post.endsAt) <= Date.now() ? 'Expired' : post.state === 'PUBLISHED' ? 'Published' : post.state === 'HIDDEN' ? 'Unpublished' : 'Draft') + '</span><h3>' + h(post.title) + '</h3><p>' + h(post.body) + '</p><small>' + h(post.kind === 'EVENT' ? niceTime(post.startsAt) : 'Field update') + ' · Expires ' + h(niceTime(post.endsAt)) + '</small></div><div class="fm-post-actions"><button type="button" class="secondary" data-fm-action="edit" data-post-id="' + h(post.id) + '"' + (busy ? ' disabled' : '') + '>Edit</button>' + (post.state === 'PUBLISHED' ? '<button type="button" class="secondary" data-fm-action="hide" data-post-id="' + h(post.id) + '"' + (busy ? ' disabled' : '') + '>Unpublish</button>' : '') + deleteResourceButton('POST',post.id,post.title,busy) + '</div></article>').join('')) + '</section>';
       const directory = hub.fields, schedule = new Map();
       for (const event of [...(model.feed || []), ...(events() || [])]) if (belongsToField(event, selected, directory) && event.visibility !== 'DELETED') schedule.set(String(event.id).split(':').at(-1), event);
       const upcoming = [...schedule.values()].filter(event => {
@@ -155,7 +156,7 @@ function createFieldManager({ root, stamp, request, changed, navigate, notify, e
     if (selected && model.mode === 'post' && model.draft) html += editorView();
     if (model.mode === 'claim') html += claimView();
     else html += '<button type="button" class="fm-text-button" data-fm-action="claim">' + (hub.owned.length ? 'Manage another field' : 'Find your field') + '</button>';
-    if (hub.claims.length) html += '<section class="fm-panel"><h2>Field verification</h2>' + hub.claims.map(claim => '<article class="fm-claim-status"><strong>' + h(claim.fieldName) + '</strong><span class="fm-status">' + h(claim.state) + '</span>' + (claim.reviewNote ? '<p>' + h(claim.reviewNote) + '</p>' : '') + '</article>').join('') + '</section>';
+    if (hub.claims.length) html += '<section class="fm-panel"><h2>Field verification</h2>' + hub.claims.map(claim => '<article class="fm-claim-status"><strong>' + h(claim.fieldName) + '</strong><span class="fm-status">' + h(claim.state) + '</span>' + (claim.reviewNote ? '<p>' + h(claim.reviewNote) + '</p>' : '') + (claim.state!=='APPROVED'?deleteResourceButton('FIELD_CLAIM',claim.id,claim.fieldName,busy):'') + '</article>').join('') + '</section>';
     return '<div class="fm-workspace">' + html + '</div>';
   }
   function editorView() {
@@ -217,4 +218,3 @@ function createFieldManager({ root, stamp, request, changed, navigate, notify, e
 }
 
 export { createFieldManager, managerEventKind, managerLeagueKey, managerLeagueTools, managerDashboardTools, managerMatchesView, belongsToField };
-

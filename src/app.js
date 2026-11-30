@@ -18,6 +18,7 @@ import { staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
 import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems, deskItems } from "./companion-home.js";
 import { calendarDate, calendarToday, calendarMonthDate, initialCalendarDate, shiftCalendarDay, shiftCalendarMonth } from "./desk-calendar.js";
+import {createPermanentDeletion,deleteResourceButton} from "./permanent-deletion.js";
 import { eventListingControls } from "./event-listing-controls.js";
 import { createFieldManager, managerMatchesView } from "./field-manager.js";
 import { createOrganizerManager } from "./organizer-manager.js";
@@ -195,7 +196,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let authBusy = false;
   let volatileSession = null;
   let accountGeneration = 0;
-  let remoteEventsLoading = false;
+  let remoteEventsLoading = false,remoteEventsSequence=0;
   let deskFilter = "all";
   let deskCalendar = { selectedDate: null, mode: "calendar" };
   let remoteEventsError = "";
@@ -441,7 +442,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     accountGeneration += 1;
     fieldManager.reset();
-    organizerManager.reset(); newEventRegistrationDraft = null;
+    organizerManager.reset(); permanentDelete.reset(); newEventRegistrationDraft = null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
     publishingEvent = false;
     publishingListing = false;
@@ -579,6 +580,54 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     member: () => state.member,
     openTournament: preset => showNewEventSetup(preset)
   });
+  function forgetDeletedWorkspaces(ids) {
+    const removed=new Set(ids);
+    if(removed.has(state.activeEventId)) {
+      stopFrame();stopControllerAudio();clearTimeout(syncTimer);
+      state.activeEventId=null;state.event={id:"",source:"local",name:"Choose an event",venue:"",status:"Draft"};
+      state.controller=emptyControllerForEvent(null);state.session={...clone(defaultState.session),active:false,eventId:null};
+      state.scheduleDraft={...clone(defaultState.scheduleDraft),eventId:null};state.sync={...clone(defaultState.sync)};
+      for(const key of ["teams","divisions","fields","staff","schedule","standings","activity"])state[key]=[];
+      if(!["command-home","event-library","scrimmage-library","field-hub","match-control","settings"].includes(state.route))state.route="match-control";
+    }
+    for(const id of removed){delete state.eventWorkspaces?.[id];delete state.pendingCreations?.[id];remoteRevisions.delete(id);coinConfirmations.delete(id);coinSyncedScores.delete(id);}
+    for(const [id,pending]of Object.entries(state.pendingCreations||{}))if(removed.has(pending.createdId)){delete state.pendingCreations[id];delete state.eventWorkspaces?.[id];}
+    state.remoteEvents=(state.remoteEvents||[]).filter(e=>!removed.has(e.id));state.remoteSetups=(state.remoteSetups||[]).filter(e=>!removed.has(e.id));
+    try{localStorage.setItem(logStorageKey(),JSON.stringify(getLog().filter(entry=>!removed.has(entry.eventId))));}catch{}
+    save();
+  }
+  const permanentDelete=createPermanentDeletion({
+    root:document,modal,body:modalBody,stamp:()=>`${state.ownerUserId}:${accountGeneration}`,
+    request:async(path,options)=>{
+      const generation=accountGeneration,session=await readSecureSession();
+      if(generation!==accountGeneration||!hasMemberSession(session))throw Error("Sign in to permanently delete a shared item.");
+      const result=await authRequest(path,options,session.token);
+      if(generation!==accountGeneration)throw Error("The signed-in account changed.");return result;
+    },
+    resolveTarget:target=>{
+      if(publishingEvent||publishingListing||listingMutation||coinConfirming)throw Error("Wait for the current save to finish, then try again.");
+      if(target.type!=="LOCAL")return target;
+      const saved=state.eventWorkspaces?.[target.id];if(!saved)throw Error("This saved session is unavailable.");
+      const pending=state.pendingCreations?.[target.id];
+      if(pending)return {type:pending.createdId?"EVENT":"CREATION",id:pending.createdId||pending.requestId,localId:target.id};
+      if(saved.event?.source==="PBN")return {type:"EVENT",id:target.id};
+      return {...target,localOnly:true,name:saved.session?.label||saved.event?.name};
+    },
+    beforeDelete:async(target,preview)=>{
+      if(publishingEvent||publishingListing||listingMutation||coinConfirming)throw Error("Wait for the current save to finish, then try again.");
+      if([...(preview.eventIds||[]),target.localId].includes(state.activeEventId)){
+        if(state.controller?.activeAnchor)throw Error("Pause the match clock before permanently deleting it.");
+        if(!target.localOnly){await flushControllerSync();if(state.sync.pending||state.sync.inFlight||state.sync.conflict||syncBusy)throw Error("Save the current match before deleting it. Check the connection and retry.");}
+      }
+    },
+    onDeleted:async(result,target)=>{
+      const generation=accountGeneration;remoteEventsSequence++;
+      forgetDeletedWorkspaces([...(result.eventIds||[]),...(target.localId?[target.localId]:[])]);
+      if(target.type==="LEAGUE")managerLeagueFilter="";
+      organizerManager.reset();fieldManager.reset();render();
+      if(!target.localOnly){await Promise.allSettled([refreshRemoteEvents(),organizerManager.load(true),fieldManager.load(true)]);if(generation===accountGeneration)render();}
+    },notify:toast
+  });
   function renderFieldHub() { const m=fieldManager.snapshot();page(learning.entry('venue')+fieldManager.fieldsView()+(m.mode!=='post'?organizerManager.fieldView(m.selected):''), 'command-home', 'command-screen field-manager-screen'); }
   function renderMatchControl() {
     const pending = (state.remoteSetups || []).filter(item => item.kind !== 'TOURNAMENT' && !item.canControl && item.visibility !== 'DELETED');
@@ -586,7 +635,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
 
   async function loadRemoteEvents(token) {
-    const generation = accountGeneration;
+    const generation = accountGeneration,loadRun=++remoteEventsSequence;
     remoteEventsLoading = true;
     remoteEventsError = "";
     try {
@@ -596,9 +645,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ]);
       if (ready.status === "rejected") throw ready.reason;
       const events = ready.value;
-      if (generation !== accountGeneration) return false;
+      if (generation !== accountGeneration||loadRun!==remoteEventsSequence) return false;
       state.remoteEvents = Array.isArray(events) ? events : [];
-      if (setups.status === "fulfilled") state.remoteSetups = setups.value?.items || [];
+      if (setups.status === "fulfilled") {state.remoteSetups = setups.value?.items || [];if(setups.value?.deletedEventIds?.length)forgetDeletedWorkspaces(setups.value.deletedEventIds);}
       else remoteEventsError = "Ready matches loaded. Retry to update pending GameTime setups.";
       const active = state.remoteEvents.find((event) => event.id === state.activeEventId);
       if (active && state.event?.source === "PBN") {
@@ -622,7 +671,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (generation === accountGeneration) remoteEventsError = error.message || "Unable to load GameTime events.";
       return false;
     } finally {
-      if (generation === accountGeneration) remoteEventsLoading = false;
+      if (generation === accountGeneration&&loadRun===remoteEventsSequence) remoteEventsLoading = false;
     }
   }
   async function refreshRemoteEvents() {
@@ -897,12 +946,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const match = session.active ? controller?.activeMatch : null;
     const label = session.type === "scrimmage" ? "Scrimmage" : workspace.event.source === "PBN" ? "PBN event" : "Saved on this device";
     const details = match ? `${match.leftTeam} ${match.leftScore} – ${match.rightScore} ${match.rightTeam} · ${formatMs(controller.gameMs)} remaining` : [workspace.event.date, workspace.event.venue].filter(Boolean).join(" · ");
-    return deskEventRow({ event: { ...workspace.event, name: session.label || workspace.event.name }, attributes: `data-action="resume-saved-session" data-event-id="${escapeHtml(eventId)}"`, details: match ? details : [deskDate(workspace.event)?.label, deskTime(workspace.event.startTime), workspace.event.venue].filter(Boolean).join(" · "), label: match ? "Resume" : "Continue setup", note: label + (controller?.phase?.endsWith("PAUSED") ? " · Paused" : "") });
+    return deskEventRow({ event: { ...workspace.event, name: session.label || workspace.event.name }, attributes: `data-action="resume-saved-session" data-event-id="${escapeHtml(eventId)}"`, details: match ? details : [deskDate(workspace.event)?.label, deskTime(workspace.event.startTime), workspace.event.venue].filter(Boolean).join(" · "), label: match ? "Resume" : "Continue setup", note: label + (controller?.phase?.endsWith("PAUSED") ? " · Paused" : "") })+deleteResourceButton("LOCAL",eventId,session.label||workspace.event.name,permanentDelete.busy);
   }
   function renderRemoteEventSummary(event, label = "Manage") {
     const settings = state.eventWorkspaces?.[event.id]?.event?.controllerSettings;
     const details = !eventSettingsLocked(event) && settings ? settings : event;
-    return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label });
+    return deskEventRow({ event: { ...event, ...details }, attributes: `data-action="open-remote-event" data-event-id="${escapeHtml(event.id)}"`, details: [deskDate(details)?.label, deskTime(details.startTime), details.venue, details.format].filter(Boolean).join(" · "), label })+(state.route==="match-control"?eventListingControls((state.remoteSetups||[]).find(item=>item.id===event.id),permanentDelete.busy):"");
   }
   function renderLeagues() { state.route='event-library';renderCommandHome(); }
   function renderLeagueHome() { state.route='event-library';renderCommandHome(); }
@@ -1265,7 +1314,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     <div class="event-next-action"><span class="eyebrow">${nextStep ? 'NEXT SETUP STEP' : next ? 'READY TO PLAY' : 'SCHEDULE'}</span><h3>${nextStep ? escapeHtml(actionLabel) : next ? escapeHtml(next.left) + ' vs ' + escapeHtml(next.right) : 'No match is ready yet'}</h3><p>${nextStep ? escapeHtml(nextStep.detail) : next ? escapeHtml(next.field) + ' · ' + escapeHtml(next.time) : 'Add or review your scheduled matches to continue.'}</p><button class="primary" ${!nextStep && next ? 'data-action="run-event"' : `data-route="${actionRoute}"`}>${escapeHtml(actionLabel)} ›</button></div></section>
     <div class="readiness-head"><div><h2>Event setup</h2><p>${complete} of ${steps.length} sections complete · staff and listing are optional</p></div></div><div class="readiness-bar" aria-hidden="true"><span style="width:${complete / steps.length * 100}%"></span></div>
     <section class="setup-path" aria-label="Event setup checklist">${steps.map((step, index) => `<button class="setup-step ${step.done ? "done" : step === nextStep ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "✓" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>›</b></button>`).join("")}</section>
-    <details class="event-tools event-management"><summary>Listing & staff access</summary><div>${state.event.eventType === "Paintball tournament" ? `<button data-route="publishing">${state.event.publishedToGameTime ? "Manage GameTime listing" : "Publish to GameTime"}</button>` : ""}<button data-route="staff">Manage event staff</button></div>${eventCodeControl() || (state.event.source === "PBN" ? "" : '<p class="form-note">Private draft saved on this device.</p>')}${eventListingControls(listingItem(state.activeEventId), Boolean(listingMutation))}</details>
+    <details class="event-tools event-management"><summary>Listing & staff access</summary><div>${state.event.eventType === "Paintball tournament" ? `<button data-route="publishing">${state.event.publishedToGameTime ? "Manage GameTime listing" : "Publish to GameTime"}</button>` : ""}<button data-route="staff">Manage event staff</button></div>${eventCodeControl() || (state.event.source === "PBN" ? "" : '<p class="form-note">Private draft saved on this device.</p>')}${state.event.source==="PBN"?eventListingControls((state.remoteSetups||[]).find(item=>item.id===state.activeEventId), Boolean(listingMutation)||permanentDelete.busy):deleteResourceButton("LOCAL",state.activeEventId,state.event.name,permanentDelete.busy)}</details>
     <details class="event-tools"><summary>Results & event tools</summary><div><button data-route="standings">Scores & standings</button><button data-route="playoffs">Playoffs</button><button data-route="activity">Activity log</button><button data-route="settings">Recovery & connection</button></div></details>`, "command-home", "event-command-screen");
   }
   function eventSetupSteps() {
@@ -2611,7 +2660,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     save();
     accountGeneration += 1;
     fieldManager.reset();
-    organizerManager.reset(); newEventRegistrationDraft=null;
+    organizerManager.reset(); permanentDelete.reset(); newEventRegistrationDraft=null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
     staffAuthReady = false;
     publishingEvent = false;

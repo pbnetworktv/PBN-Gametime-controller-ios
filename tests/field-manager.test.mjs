@@ -44,6 +44,7 @@ test('Match Control only asks for agreements that are still active', () => {
   assert.ok(html.includes('Coach confirmation needed'));
   for (const item of closed) assert.ok(!html.includes(item.name));
   assert.ok(!render(closed).includes('Waiting for an agreement'));
+  const ownClosed={...closed[2],canDelete:true};assert.ok(render([ownClosed]).includes('data-delete-id="'+ownClosed.id+'"'));assert.ok(render([ownClosed]).includes(ownClosed.name));
 });
 
 test('verified field owners preview a community update before publishing with native authentication', async t => {

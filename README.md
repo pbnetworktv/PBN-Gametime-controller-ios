@@ -77,3 +77,22 @@ group in App Store Connect.
 Never commit `.p8`, `.p12`, `.mobileprovision`, environment files, or provider
 credentials. Signing secrets belong only in Codemagic and App Store Connect.
 
+
+## Permanent deletion
+
+Leagues, saved series and seasons, owned tournaments, scrimmages, challenges,
+community posts, and pending/denied/revoked venue verification requests expose
+**Delete permanently**. Saved local practices and drafts can also be removed.
+The server previews the owned descendants and requires an unchanged preview
+and the exact confirmation `DELETE` before deleting records atomically.
+Deleting a league includes its series, seasons and events; deleting a series
+or season includes its events. Other organizers cannot delete those records.
+
+Deletion removes event codes, staff access, registrations, controller snapshots,
+scores, official standings contributions and device workspaces. Unsettled
+challenge Paintball reservations are released once; completed payments and
+wallet ledger entries are preserved. Minimal ID-only deletion markers prevent
+old device saves or retried creation requests from recreating deleted content.
+The existing reversible listing controls remain available separately.
+
+Creation forms open above the saved organizer list and focus their name field.
