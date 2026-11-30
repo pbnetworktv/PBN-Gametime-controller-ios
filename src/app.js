@@ -1720,7 +1720,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const session=await readSecureSession();if(!hasMemberSession(session))throw Error("Sign in to load entries.");
       const entries=await authRequest("/api/game-time/player/community-events/"+encodeURIComponent(id)+"/registrations",{},session.token);
       if(generation!==accountGeneration || state.activeEventId!==id || !modal.open || modalBody.dataset.drawEvent!==id || !$("#drawTeams"))return;
-      const names=entries.entries.filter(entry=>entry.kind==="TEAM" && (!entry.divisionId || entry.divisionId===modalBody.dataset.drawDivision)).map(entry=>entry.name);
+      const registered=entries.entries.filter(entry=>entry.kind==="TEAM" && (!entry.divisionId || entry.divisionId===modalBody.dataset.drawDivision));
+      const names=registered.map(entry=>entry.name);
+      modalBody.dataset.registeredEntries=JSON.stringify(registered);
       if(!names.length)throw Error("No teams have registered yet. You can still paste your existing team list.");
       $("#drawTeams").value=names.join("\n");$("#drawStatus").textContent=new Set(names.map(name=>name.toLowerCase())).size!==names.length ? "Some teams share a name. Distinguish them in this list before building." : `${names.length} registered teams loaded. Review them, then build the match draw.`;
     }catch(error){if(generation===accountGeneration && state.activeEventId===id && $("#drawStatus"))$("#drawStatus").textContent=error.message;}
@@ -1731,8 +1733,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     try {
       const selected=modalBody.dataset.drawDivision;
       const divisions=state.divisions.length?state.divisions:[{id:selected,name:'Open',teamNames:state.teams}];
-      const updated=divisions.map((division,i)=>({...division,teamNames:division.id===selected?teams:(division.teamNames || (i===0?state.teams:[]))}));
-      const pairs=updated.flatMap(division=>division.teamNames.length?tournamentPairings(division.teamNames,state.activeEventId+'-'+division.id,draw).map(pair=>({...pair,eventId:state.activeEventId,divisionId:division.id})):[]);
+      const updated=divisions.map((division,i)=>({...division,...(division.id===selected&&modalBody.dataset.registeredEntries?{registeredEntries:JSON.parse(modalBody.dataset.registeredEntries)}:{}),teamNames:division.id===selected?teams:(division.teamNames || (i===0?state.teams:[]))}));
+      const pairs=updated.flatMap(division=>division.teamNames.length?tournamentPairings(division.teamNames,state.activeEventId+'-'+division.id,draw).map(pair=>({...pair,eventId:state.activeEventId,divisionId:division.id,leftEntryId:division.registeredEntries?.find(e=>e.name===pair.left)?.id??null,rightEntryId:division.registeredEntries?.find(e=>e.name===pair.right)?.id??null})):[]);
       const schedule=scheduleTournament({pairs,fields:state.fields,startDate:state.event.startDate,days:d.days || 1,start:d.start || state.event.startTime,slotMinutes:d.matchMinutes || 20,restSlots:d.restSlots ?? 1,breakAt:String(d.breaks || "").match(/ at (\d{2}:\d{2})$/)?.[1] || "",breakMinutes:d.breakMinutes || 30});
       state.teams=[...new Set(updated.flatMap(d=>d.teamNames))];state.schedule=schedule;state.event.draw=draw;state.controller=emptyControllerForEvent(state.activeEventId);state.standings=[];
       state.divisions=updated.map(division=>({...division,teams:division.teamNames.length}));
@@ -2131,20 +2133,33 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if(eventId!==state.activeEventId||generation!==accountGeneration)throw Error('The active event changed.');
     return result;
   }
+  let fieldRegisteredEntries=[];
+  async function assignCaptainEntries(){
+    const match=state.controller.activeMatch,row=state.schedule.find(r=>r.id===match?.id);
+    if(!row)return toast("Save a scheduled match before assigning captains.");
+    const left=$("#captainLeftEntry")?.value,right=$("#captainRightEntry")?.value;
+    if(!left||!right||left===right)return toast("Choose two different registered teams.");
+    if(![left,right].every(id=>fieldRegisteredEntries.some(e=>e.id===id&&String(e.divisionId||'')===String(row.divisionId||''))))return toast("Choose entries from this match’s division.");
+    row.leftEntryId=left;row.rightEntryId=right;match.leftEntryId=left;match.rightEntryId=right;
+    logAction("CAPTAIN_ENTRIES_ASSIGNED",{matchId:match.id,leftEntryId:left,rightEntryId:right});
+    await flushControllerSync();renderFieldConnections();if(state.sync.pending||state.sync.error||state.sync.conflict)return toast("Assignments are not synced yet. Reconnect and save before using captain controls.");toast("GameTime team assignments saved.");
+  }
   function fieldConnectionMarkup(){
     const match=state.controller.activeMatch;
     const shared=state.event?.source==='PBN';
-    return '<h2>Pit screens & phone controls</h2><p>Internet access is required on every device. Keep this operator’s Match Control open and connected. Links expire after 12 hours.</p><p>TV links only display scores and clocks. Captain phone links can towel or call a remaining timeout for their assigned team in this match. Timeouts are available between points. Treat phone links like a physical team key.</p>'+(!shared?'<p>Save this event to GameTime first to connect devices.</p><button type="button" class="primary wide" data-action="publish-event">SAVE EVENT TO GAMETIME</button>':'<div class="button-row"><button type="button" class="primary" data-action="create-field-link" data-role="PIT">ADD PIT SCREEN</button></div>'+ (match?'<div class="button-row">'+[[match.leftTeamId,match.leftTeam],[match.rightTeamId,match.rightTeam]].map(([id,name])=>'<button type="button" class="secondary" data-action="create-field-link" data-role="TOWEL" data-team-id="'+escapeHtml(id)+'">CAPTAIN PHONE · '+escapeHtml(name)+'</button>').join('')+'</div>':'')+fieldLinks.filter(link=>!link.revoked&&link.expiresAt>Date.now()).map(link=>{
+    const assignment=match&&shared?'<section><h3>GameTime captain access</h3><p>Captains use their event dashboard in GameTime. Select the registered entry for each team in this match. Only current team Coaches can send towel and timeout requests.</p>'+selectField('captainLeftEntry',match.leftTeam,[['','Choose registered team'],...fieldRegisteredEntries.map(e=>[e.id,e.name+' · '+e.id.slice(-6)])],match.leftEntryId||'')+selectField('captainRightEntry',match.rightTeam,[['','Choose registered team'],...fieldRegisteredEntries.map(e=>[e.id,e.name+' · '+e.id.slice(-6)])],match.rightEntryId||'')+'<button class="secondary wide" type="button" data-action="assign-captain-entries">SAVE TEAM ASSIGNMENTS</button></section>':'';
+    return '<h2>Pit screens & GameTime controls</h2><p>Internet access is required on every device. Keep this operator’s Match Control open and connected. TV links expire after 12 hours.</p>'+(!shared?'<p>Save this event to GameTime first to connect devices.</p><button type="button" class="primary wide" data-action="publish-event">SAVE EVENT TO GAMETIME</button>':'<div class="button-row"><button type="button" class="primary" data-action="create-field-link" data-role="PIT">ADD PIT SCREEN</button></div>'+assignment+fieldLinks.filter(link=>!link.revoked&&link.expiresAt>Date.now()).map(link=>{
       const url=fieldLinkUrls.get(link.id),name=link.role==='PIT'?'Pit display':('Captain controls · '+(link.teamId===match?.leftTeamId?match.leftTeam:link.teamId===match?.rightTeamId?match.rightTeam:'Previous match'));
       return '<section class="field-link-row"><strong>'+escapeHtml(name)+'</strong><small>Expires '+escapeHtml(new Date(link.expiresAt).toLocaleTimeString())+'</small>'+(url?'<input readonly aria-label="Private field connection link" value="'+escapeHtml(url)+'"><button type="button" class="secondary" data-action="copy-field-link" data-link-id="'+escapeHtml(link.id)+'">COPY LINK</button>':'<p>Link is hidden after reopening. Revoke and create another if needed.</p>')+'<button type="button" class="danger" data-action="revoke-field-link" data-link-id="'+escapeHtml(link.id)+'">REVOKE</button></section>';
     }).join(''))+'<p class="field-connection-state" id="fieldConnectionStatus" role="status">'+(state.sync.error?'Match sync needs attention.':shared?'Opening field connections…':'Local practice stays on this device.')+'</p>';
   }
   function renderFieldConnections(){modalBody.dataset.fieldConnections=state.activeEventId;modalBody.innerHTML=fieldConnectionMarkup();modal.showModal();}
   async function showFieldConnections(){
-    fieldLinks=[];renderFieldConnections();
+    fieldLinks=[];fieldRegisteredEntries=[];renderFieldConnections();
     if(state.event?.source!=='PBN')return;
     const eventId=state.activeEventId;
-    try{const result=await fieldRequest(null,'GET');fieldLinks=result.links;state.connection.fieldDevices ||= {};state.connection.fieldDevices[eventId]=true;save();if(modal.open&&modalBody.dataset.fieldConnections===eventId){renderFieldConnections();const status=$('#fieldConnectionStatus');if(status)status.textContent='Ready to connect. Keep Match Control open.';}}
+    try{const result=await fieldRequest(null,'GET');fieldLinks=result.links;
+      const session=await readSecureSession();const registrations=await authRequest('/api/game-time/player/community-events/'+encodeURIComponent(eventId)+'/registrations',{},session.token).catch(()=>({entries:[]}));if(state.activeEventId!==eventId)return;fieldRegisteredEntries=registrations.entries.filter(e=>e.kind==='TEAM'&&e.teamId); state.connection.fieldDevices ||= {};state.connection.fieldDevices[eventId]=true;save();if(modal.open&&modalBody.dataset.fieldConnections===eventId){renderFieldConnections();const status=$('#fieldConnectionStatus');if(status)status.textContent='Ready to connect. Keep Match Control open.';}}
     catch(error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent=error.message;}
   }
   async function createFieldLink(role,teamId){
@@ -2169,7 +2184,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     try{await navigator.clipboard.writeText(url);toast('Private device link copied.');}catch{toast('Select and copy the link shown above.');}
   }
   async function pollFieldConnections(){
-    if(fieldPollBusy||document.hidden||state.route!=='live-controller'||!state.authenticated||state.event?.source!=='PBN'||!state.connection?.fieldDevices?.[state.activeEventId]||controllerEditingLocked())return;
+    if(fieldPollBusy||document.hidden||state.route!=='live-controller'||!state.authenticated||state.event?.source!=='PBN'||controllerEditingLocked())return;
     if(syncBusy||state.sync.pending||state.sync.inFlight||state.sync.error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Waiting for match sync. Phone towel controls are unavailable.';return;}
     fieldPollBusy=true;
     const eventId=state.activeEventId,pointKey=fieldPointKey(state.controller),generation=accountGeneration;
@@ -2551,9 +2566,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
   }
   function scrimmageMatch(id, left, right, eventId = state.activeEventId || state.event?.id || null) {
+    const scheduled=state.schedule.find(row=>row.id===id);
     const leftTeamId = teamId(`${id}-left`);
     const rightTeamId = teamId(`${id}-right`);
-    return { id, eventId, leftTeamId, rightTeamId, leftTeam: left, rightTeam: right, leftScore: 0, rightScore: 0, leftPhysicalTeamId: leftTeamId, rightPhysicalTeamId: rightTeamId, leftPhysicalTeam: left, rightPhysicalTeam: right, gameMs: 6e5 };
+    return { id, eventId, leftEntryId:scheduled?.leftEntryId??null,rightEntryId:scheduled?.rightEntryId??null,leftTeamId, rightTeamId, leftTeam: left, rightTeam: right, leftScore: 0, rightScore: 0, leftPhysicalTeamId: leftTeamId, rightPhysicalTeamId: rightTeamId, leftPhysicalTeam: left, rightPhysicalTeam: right, gameMs: 6e5 };
   }
   function startScrimmage() {
     const venue = venueDirectory.find((field) => field.id === $("#scrimmageVenue")?.value);
@@ -2927,6 +2943,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "publish-event") void publishCurrentEvent();
     else if (action === "publish-public-event") void publishTournamentListing();
     else if (action === "edit-tournament-draw") showTournamentDraw();
+    else if(action === "assign-captain-entries") void assignCaptainEntries();
     else if (action === "load-registered-teams") void loadRegisteredTeams();
     else if (action === "save-tournament-draw") saveTournamentDraw();
     else if (action === "retry-sync") void retryControllerSync();
@@ -3042,7 +3059,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       return;
     }
     if(event.target.id==='drawDivision') {
-      modalBody.dataset.drawDivision=event.target.value;
+      modalBody.dataset.drawDivision=event.target.value;delete modalBody.dataset.registeredEntries;
       const division=state.divisions.find(d=>d.id===event.target.value);
       $('#drawTeams').value=(division?.teamNames || []).join('\n');$('#drawStatus').textContent='';
     }
