@@ -582,6 +582,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   });
   function forgetDeletedWorkspaces(ids) {
     const removed=new Set(ids);
+    for(const [localId,pending]of Object.entries(state.pendingCreations||{}))if(removed.has(pending.createdId))removed.add(localId);
     if(removed.has(state.activeEventId)) {
       stopFrame();stopControllerAudio();clearTimeout(syncTimer);
       state.activeEventId=null;state.event={id:"",source:"local",name:"Choose an event",venue:"",status:"Draft"};
@@ -609,8 +610,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if(target.type!=="LOCAL")return target;
       const saved=state.eventWorkspaces?.[target.id];if(!saved)throw Error("This saved session is unavailable.");
       const pending=state.pendingCreations?.[target.id];
-      if(pending)return {type:pending.createdId?"EVENT":"CREATION",id:pending.createdId||pending.requestId,localId:target.id};
-      if(saved.event?.source==="PBN")return {type:"EVENT",id:target.id};
+      const name=saved.session?.label||saved.event?.name;
+      if(pending)return {type:pending.createdId?"EVENT":"CREATION",id:pending.createdId||pending.requestId,localId:target.id,name};
+      if(saved.event?.source==="PBN")return {type:"EVENT",id:target.id,localId:target.id,name};
       return {...target,localOnly:true,name:saved.session?.label||saved.event?.name};
     },
     beforeDelete:async(target,preview)=>{

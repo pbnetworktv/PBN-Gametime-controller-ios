@@ -21,7 +21,9 @@ export function createPermanentDeletion({root,modal,body,stamp,request,resolveTa
   try{
    run.target=await resolveTarget({type,id});if(!valid(run))return;
    if(!run.target)throw Error('This item is unavailable. Refresh and try again.');
-   run.preview=run.target.localOnly?{name:run.target.name,counts:{events:1},eventIds:[run.target.id]}:await request('/api/game-time/player/permanent-deletions',{method:'POST',body:JSON.stringify({action:'PREVIEW',type:run.target.type,id:run.target.id})});
+   const localPreview=()=>({name:run.target.name,counts:{events:1},eventIds:[run.target.id]});
+   try{run.preview=run.target.localOnly?localPreview():await request('/api/game-time/player/permanent-deletions',{method:'POST',body:JSON.stringify({action:'PREVIEW',type:run.target.type,id:run.target.id})});}
+   catch(e){if(e.status===404&&run.target.localId){run.target.localOnly=true;run.preview=localPreview();}else throw e;}
    if(valid(run))view(run);
   }catch(e){if(valid(run))error(e.message||'Could not load the deletion preview.');}
  }

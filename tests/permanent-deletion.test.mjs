@@ -62,3 +62,16 @@ test('an old account’s delayed deletion cannot modify the next account’s wor
  h.api.selectMemberWorkspace({id:'other-user'});const state=h.local('next-account-practice');hold.resolve();await settle();
  assert.equal(state.ownerUserId,'other-user');assert.ok(state.eventWorkspaces['next-account-practice']);assert.equal(state.activeEventId,'next-account-practice');assert.deepEqual(h.errors,[]);
 });
+
+test('deletion on another device also clears an active draft already linked to the deleted event',async t=>{
+ const h=await controllerHarness(r=>r.path.endsWith('/controller-setups')?response({items:[],deletedEventIds:[event.id]}):undefined);t.after(h.close);
+ const state=h.local('pending-local');state.pendingCreations['pending-local']={requestId:'pending-request',createdId:event.id};h.api.save();h.api.route('command-home');await settle();
+ assert.equal(state.activeEventId,null);assert.equal(state.eventWorkspaces['pending-local'],undefined);assert.equal(state.pendingCreations['pending-local'],undefined);assert.deepEqual(h.errors,[]);
+});
+
+test('an already deleted shared event cannot trap its leftover device draft',async t=>{
+ const h=await controllerHarness(r=>r.path.endsWith('/permanent-deletions')?{status:404,data:JSON.stringify({error:'This item was permanently deleted.'})}:undefined);t.after(h.close);
+ const state=h.local('orphan-draft');state.pendingCreations['orphan-draft']={requestId:'pending-request',createdId:event.id};h.api.save();h.api.route('match-control');
+ click(h,'[data-delete-type="LOCAL"]');await settle();assert.match(h.window.document.querySelector('dialog').textContent,/from this device/);confirm(h);click(h,'[data-delete-commit]');await settle();
+ assert.equal(state.activeEventId,null);assert.equal(state.eventWorkspaces['orphan-draft'],undefined);assert.equal(h.requests.filter(r=>r.path.endsWith('/permanent-deletions')&&r.body.action==='DELETE').length,0);assert.deepEqual(h.errors,[]);
+});
