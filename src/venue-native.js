@@ -19,7 +19,7 @@ async function multipart(form) {
         reader.onerror = () => reject(Error('Could not read the selected image.'));
         reader.readAsDataURL(item);
       });
-      result.push({key, type:'base64File', value, fileName:item.name, contentType:item.type});
+      result.push({key, type:'base64File', value, fileName:item.name.replace(/[\r\n"\\]/g, '_'), contentType:item.type || 'application/octet-stream'});
     }
   }
   return result;
@@ -30,7 +30,7 @@ export function installNativeVenue(session, request) {
   async function send(path, init, binary = false) {
     const member = await session();
     if (!member?.token) return new Response(null, {status:401});
-    init.signal?.throwIfAborted();
+    if (init.signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
     const headers = new Headers(init.headers);
     headers.set('Authorization', 'Bearer ' + member.token);
     headers.set('X-PBN-Native-Client', 'game-time-controller');
@@ -45,7 +45,7 @@ export function installNativeVenue(session, request) {
     const response = await request({url:origin + path, method:init.method || 'GET',
       headers:Object.fromEntries(headers), data, dataType, responseType:binary?'blob':'text',
       disableRedirects:true, connectTimeout:15000, readTimeout:45000});
-    init.signal?.throwIfAborted();
+    if (init.signal?.aborted) throw new DOMException('Request cancelled.', 'AbortError');
     if ((await session())?.token !== member.token) return new Response(null, {status:401});
     if (response.status >= 300 && response.status < 400) throw Error('Unexpected venue redirect.');
     if (response.status === 428) window.dispatchEvent(new Event('pbn:nda-required'));

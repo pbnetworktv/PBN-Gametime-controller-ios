@@ -13,12 +13,11 @@ const text = harness => harness.window.document.querySelector('.training-lesson 
 const phase = harness => harness.window.document.querySelector('[data-controller-phase]')?.dataset.controllerPhase;
 const score = (harness, side) => harness.window.document.querySelector('.arena-team-' + side + ' .arena-score').textContent;
 
-test('first-run help is optional, dismissible, and replayable from Settings', async t => {
-  const h = await controllerHarness(); t.after(h.close);
-  assert.ok(h.window.document.querySelector('.learning-welcome'));
-  assert.equal(h.window.document.querySelector('dialog').open, false);
-  click(h, '[data-learning-action="dismiss"]');
-  assert.equal(h.window.document.querySelector('.learning-welcome'), null);
+test('first-run role selection leads to optional walkthroughs in Settings', async t => {
+  const h = await controllerHarness(undefined,{startRole:null}); t.after(h.close);
+  assert.ok(h.window.document.querySelector('.fm-role-intro'));
+  assert.equal(h.window.document.querySelector('dialog').open,false);
+  click(h,'[data-start-role="league"]');await settle();
   h.api.route('settings'); click(h, '[data-learning-action="hub"]');
   assert.equal(h.window.document.querySelectorAll('.learning-guide').length, 3);
   assert.ok(h.window.document.querySelector('[data-learning-action="training"]'));

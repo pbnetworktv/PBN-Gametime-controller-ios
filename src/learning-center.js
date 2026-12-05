@@ -4,10 +4,10 @@ export const WALKTHROUGHS = {
   player: {
     title: 'Players & match operators', description: 'Find your games, set up free practice and join an event crew.',
     steps: [
-      { route: 'command-home', title: 'Start with your dashboard', target: '.desk-columns', body: 'Your schedule, saved events and accepted GameTime matches come together here. Open an event to continue its setup, or use Resume to return to a paused match.' },
-      { route: 'match-control', title: 'Arrange a match, then control it', target: '.fm-match-actions', body: 'Arrange scrimmages and challenges in GameTime. Both teams agree the rules there. The ready match then appears in Match Control with its teams and rules already loaded.' },
-      { route: 'command-home', title: 'Create a free practice tournament', target: '[data-action="open-new-event"]', body: 'Choose Create event and use Personal event. Standard members can create free, one-off practice tournaments. League or verified venue ownership is required for ranked events, series and seasons.' },
-      { route: 'match-control', title: 'Learn the controller before game day', target: '[data-action="open-practice"]', body: 'Practice clock is for running your own device-only session. Our preset test scrimmage teaches the clocks, Base, point decisions, score changes and Undo. For event staff, use Join event staff with your organizer’s invite and complete field check-in.' }
+      { route: 'command-home', title: 'Start with your dashboard', target: '[data-desk-view]', body: 'Your schedule, saved events and accepted GameTime matches come together here. Open an event to continue its setup, or use Resume to return to a paused match.' },
+      { route: 'match-control', title: 'Open an event', target: '.fm-panel', body: 'Choose a venue or league event to open its controller.' },
+      { route: 'all-events', title: 'Find the event schedule', target: '.fm-workspace', body: 'Events lists your scheduled tournaments and venue activities.' },
+      { route: 'learning-center', title: 'Practice the controller', target: '[data-learning-action="training"]', body: 'Try the test scrimmage to practice the clocks and point decisions.' }
     ]
   },
   venue: {
@@ -17,7 +17,7 @@ export const WALKTHROUGHS = {
       { route: 'field-hub', title: 'Request PBN verification', target: '[data-fm-action="claim"], .fm-claim-status, .fm-onboarding', body: 'Choose Request venue verification and provide the venue and business contact details. PBN reviews ownership before management is enabled. A pending request does not allow venue updates or ranked events under that venue.' },
       { route: 'field-hub', title: 'Keep the community up to date', target: '.fm-field-content, .fm-panel, .fm-onboarding', body: 'After approval, select your venue to create an update or community event. Save a draft, review the preview, then publish when it is ready. Published posts appear in GameTime; you can edit or unpublish your own posts.' },
       { route: 'field-hub', title: 'Build events under your venue', target: '.fm-program-actions, .fm-onboarding', body: 'Verified venue owners can create one-off events, saved series and saved seasons. Add each tournament to the correct organizer and competition. Ranked tournaments may have entry fees; practice tournaments always stay free.' },
-      { route: 'match-control', title: 'Take the event onto the field', target: '.fm-match-actions', body: 'Finish the tournament’s teams, rules and schedule, then open the ready match in Match Control. Venue management and match operation stay in their own areas. Try the test scrimmage to learn the controls first.' }
+      { route: 'match-control', title: 'Take the event onto the field', target: '.fm-panel', body: 'Finish the tournament’s teams, rules and schedule, then open the ready match in Match Control. Venue management and match operation stay in their own areas. Try the test scrimmage to learn the controls first.' }
     ]
   },
   league: {
@@ -27,7 +27,7 @@ export const WALKTHROUGHS = {
       { route: 'event-library', title: 'Keep a season or series together', target: '.fm-program-actions, .fm-leagues', body: 'Under your league, choose Create series or Create season to save a competition. Use Add event on that saved competition so its tournaments share the correct ID. You can also create a one-off event.' },
       { route: 'event-library', title: 'Set the tournament rules', target: '[data-org-action="event"], .fm-leagues', body: 'Choose the saved league and event structure, then select Ranked or Practice. Add the venue, date, format, divisions, team size, roster limit and registration deadlines. Practice events cannot collect entry fees or payments.' },
       { route: 'event-library', title: 'Publish when registration is ready', target: '.desk-events', body: 'A saved draft remains private until you publish its listing. Players can then find the tournament in GameTime and register. Manage your own listing here to publish, unlist, delete or restore it.' },
-      { route: 'match-control', title: 'Move from registration to game day', target: '.fm-match-actions', body: 'Review registered teams and verified payments, add teams to the draw and generate the schedule. Open each ready match in Match Control. Share staff invites with your crew yourself; the creator’s event code stays private to the creator.' }
+      { route: 'match-control', title: 'Move from registration to game day', target: '.fm-panel', body: 'Review registered teams and verified payments, add teams to the draw and generate the schedule. Open each ready match in Match Control. Share staff invites with your crew yourself; the creator’s event code stays private to the creator.' }
     ]
   }
 };
@@ -78,7 +78,7 @@ export function createLearningCenter({ root, memberId, navigate, changed, startT
     if (!tour) return;
     const step = WALKTHROUGHS[tour.id].steps[tour.step];
     if (step.route !== route) return;
-    const target = root.querySelector(step.target) || root.querySelector('.desk-page-heading, .fm-leagues');
+    const target = root.querySelector(step.target) || root.querySelector('[data-desk-view], .desk-page-heading, .fm-leagues');
     target?.classList.add('learning-target');
     if (focusStep) { root.querySelector('[data-learning-title]')?.focus({ preventScroll: true }); focusStep = false; }
   }
