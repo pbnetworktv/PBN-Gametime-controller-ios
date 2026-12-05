@@ -1,0 +1,33 @@
+.event-desk .venue-guide{max-width:620px;margin:clamp(10px,4vh,42px) auto;padding:clamp(18px,4vw,32px);width:100%;box-sizing:border-box}
+.venue-guide h1{font-size:clamp(24px,5vw,34px);margin:8px 0 20px;line-height:1.15}
+.venue-guide fieldset{display:grid;gap:14px;border:0;padding:0;min-width:0}
+.venue-guide label{display:grid;gap:5px;font-weight:650}
+.venue-guide :is(input:not([type=checkbox]),textarea,select){width:100%;max-width:100%;min-height:44px;padding:8px;box-sizing:border-box;font:inherit}
+.venue-guide .guide-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}
+.venue-guide .guide-choices label{display:flex;align-items:center;gap:8px;min-height:42px}
+.venue-guide .guide-tools{margin-top:24px}
+.venue-guide dl{margin:0;display:grid;grid-template-columns:auto 1fr;gap:7px 14px}.venue-guide dd{margin:0;font-weight:bold;overflow-wrap:anywhere}
+.venue-guide [role=alert]:empty{display:none}.venue-guide [role=alert]{font-weight:bold}
+.venue-guide .guide-chips{display:flex;flex-wrap:wrap;gap:8px}
+.event-desk .venue-guide .guide-chip{position:relative;display:inline-flex;width:auto;cursor:pointer}
+.event-desk .venue-guide .guide-chip input{position:absolute;opacity:0;width:1px;height:1px;min-height:0}
+.guide-chip span{display:inline-flex;align-items:center;min-height:44px;padding:5px 12px;box-sizing:border-box;border:1px solid #bac8cf;border-radius:12px;color:#24384a;background:#fff}
+.guide-chip input:checked+span{border-color:#557e26;background:#e9f7cf;color:#284414}
+.guide-chip input:checked+span::before{content:'✓';margin-right:6px}
+.guide-chip input:focus-visible+span,.guide-day-switch input:focus-visible{outline:3px solid #39689c;outline-offset:2px}
+.event-desk .venue-guide .guide-activity-group{display:block;padding:0;margin:0 0 8px;border:0}
+.guide-activity-group legend{font-size:.86rem;font-weight:700;margin:0 0 8px;color:#495e70}
+.guide-day{border-bottom:1px solid #d5dfe5;padding:0 0 7px}
+.event-desk .venue-guide .guide-day-switch{display:grid;grid-template-columns:1fr auto 44px;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.guide-day-switch span{color:#475e70;font-size:.85rem}
+.event-desk .venue-guide .guide-day-switch input{appearance:none;width:42px;height:24px;min-height:0;margin:0;padding:2px;border:1px solid #8494a0;border-radius:15px;background:#aebbc4;cursor:pointer}
+.guide-day-switch input::after{content:'';display:block;background:white;border-radius:50%;width:18px;height:18px}
+.event-desk .venue-guide .guide-day-switch input:checked{background:#517b26;border-color:#517b26}
+.guide-day-switch input:checked::after{transform:translateX(17px)}
+.guide-times:not([hidden]){display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-block:3px 8px}
+.guide-times label{min-width:0;font-size:.85rem}
+.venue-dashboard-tools{padding:10px}.venue-dashboard-tools button{margin:4px;padding:8px}
+.venue-tour{margin-bottom:10px}.venue-tour h2{margin-block:6px}
+.desk-bottom-nav [data-route="event-library"] span{position:relative}
+[data-league-hint=true] .desk-bottom-nav [data-route="event-library"] span::after,[data-event-hint=true] .desk-bottom-nav [data-route="all-events"] span::after{content:'';position:absolute;top:0;right:-7px;width:6px;height:6px;background:#668b22;border-radius:50%}
+.event-desk .venue-guide .guide-tools button{min-height:44px;padding:4px 0;background:transparent;border:0;box-shadow:none;color:#40596c;text-decoration:underline;text-underline-offset:3px;font-size:.9rem}

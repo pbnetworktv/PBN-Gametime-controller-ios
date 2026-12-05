@@ -1,0 +1,6 @@
+.venue-event-editor{max-width:42rem;margin-inline:auto}
+.venue-event-editor fieldset{display:grid;gap:1rem;margin:1rem 0 0;padding:0;border:0;min-width:0}
+.venue-event-editor label{display:grid;gap:.35rem;font-weight:700}
+.venue-event-editor input,.venue-event-editor select,.venue-event-editor textarea{box-sizing:border-box;min-width:0;width:100%;padding:.65rem;border:1px solid #a5b5c2;border-radius:.5rem;background:white;color:#17263a;font:inherit}
+.venue-event-editor [role=alert]:empty{display:none}
+.venue-event-editor [role=status]:empty{display:none}

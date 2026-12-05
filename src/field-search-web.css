@@ -1,0 +1,263 @@
+/* Web-only venue search and ownership-picker controls. */
+.event-desk .fm-field-search {
+  display: grid;
+  gap: 13px;
+  min-width: 0;
+  padding: clamp(16px, 3vw, 24px);
+  border: 1px solid #d7e0d0;
+  border-radius: 13px;
+  background: linear-gradient(145deg, #f5f9f0, #f9fbfd 70%);
+}
+.fm-field-search-header { display: grid; gap: 4px; }
+.fm-field-search-header p { margin: 0 !important; color: #5c6573; font-size: 14px !important; line-height: 1.45 !important; }
+.fm-field-search-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr) minmax(125px, .7fr);
+  gap: 11px;
+  align-items: end;
+  min-width: 0;
+}
+.fm-field-search-grid > label,
+.fm-field-search-address > label { min-width: 0; }
+.event-desk .fm-field-search :is(input, select) {
+  max-width: 100%;
+  min-width: 0;
+  height: 44px;
+  background: #fff;
+  color: #14243b;
+}
+.fm-field-search-address {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 11px;
+  align-items: end;
+}
+.event-desk .fm-field-search-address > button {
+  min-height: 44px;
+  margin: 0;
+  padding-inline: 15px;
+  white-space: nowrap;
+}
+.fm-field-search-status { margin: 0 !important; color: #566879; font-size: 13px !important; line-height: 1.45 !important; }
+.fm-field-search-error { color: #a02d32; font-weight: 700; }
+.fm-field-search-match-count {
+  margin-bottom: 7px;
+  color: #496070;
+  font-size: 11px;
+  font-weight: 800;
+  letter-spacing: .075em;
+  text-transform: uppercase;
+}
+.fm-field-search-suggestions {
+  display: grid;
+  gap: 7px;
+  max-height: min(36dvh, 370px);
+  min-height: 0;
+  overflow-x: clip;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+.event-desk .fm-field-search-result {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  min-height: 65px;
+  padding: 11px 12px;
+  border: 1px solid #d4dce4;
+  border-left: 3px solid #a3d864;
+  border-radius: 9px;
+  background: #fff;
+  color: #14243b;
+  text-align: left;
+  cursor: pointer;
+}
+.event-desk .fm-field-search-result:hover,
+.event-desk .fm-field-search-result:focus-visible {
+  border-color: #70b32e;
+  background: #f0f8e9;
+  outline-offset: 2px;
+}
+.event-desk .fm-field-search-result[aria-pressed="true"] {
+  border-color: #6aab2b;
+  background: #edf8e5;
+  box-shadow: inset 3px 0 #7cc432;
+}
+.fm-field-search-result-main { display: grid; flex: 1 1 0; min-width: 0; gap: 3px; }
+.fm-field-search-result-main strong { color: #11283e; font-size: 15px; line-height: 1.3; overflow-wrap: anywhere; }
+.fm-field-search-result-main small {
+  color: #536579;
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.fm-field-search-distance {
+  flex: none;
+  color: #427620;
+  font-size: 11px;
+  font-weight: 800;
+  white-space: nowrap;
+}
+.fm-field-search-arrow { color: #4a792b; font-size: 24px; line-height: 1; }
+.fm-field-search-empty {
+  margin: 0 !important;
+  padding: 16px;
+  border: 1px dashed #cbd8c0;
+  border-radius: 8px;
+  color: #5b6774;
+  font-size: 13px !important;
+  line-height: 1.5 !important;
+}
+.fm-field-selected {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 13px;
+  padding: 13px 15px;
+  border: 1px solid #7dba54;
+  border-radius: 9px;
+  background: #ebf7e3;
+}
+.fm-field-selected > div { display: grid; gap: 4px; min-width: 0; }
+.fm-field-selected :is(small, strong, span) { display: block; overflow-wrap: anywhere; }
+.fm-field-selected small { color: #426c29; font-size: 10px; font-weight: 850; letter-spacing: .07em; }
+.fm-field-selected strong { color: #1b4129; font-size: 16px; }
+.fm-field-selected span { color: #44604c; font-size: 12px; }
+.event-desk .fm-field-selected > button {
+  flex: none;
+  min-height: 42px;
+  padding: 8px 11px;
+  border: 1px solid #6e9d50;
+  border-radius: 8px;
+  background: #fff;
+  color: #315521;
+  font-size: 12px;
+  font-weight: 750;
+  cursor: pointer;
+}
+.fm-field-search-footnote { margin: 0 !important; color: #687581; font-size: 12px !important; line-height: 1.4 !important; }
+@media (max-width: 720px) {
+  .fm-field-search-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 9px; }
+  .fm-field-search-name { grid-column: 1 / -1; }
+  .fm-field-search-address { grid-template-columns: minmax(0, 1fr); gap: 8px; }
+  .event-desk .fm-field-search-address > button { width: 100%; }
+  .event-desk .fm-field-search { padding: 14px 12px; }
+  .fm-field-search-suggestions { max-height: min(31dvh, 310px); }
+  .fm-field-selected { align-items: flex-start; flex-wrap: wrap; }
+}
+@media (max-width: 360px) {
+  .fm-field-search-grid { grid-template-columns: minmax(0, 1fr); }
+  .fm-field-search-name { grid-column: auto; }
+}
+
+/* The legacy select remains in the form for server-authorized submissions,
+   but the searchable field results replace it visually and accessibly. */
+.event-desk .fm-form .fm-field-original-hidden { display: none !important; }
+.event-desk .fm-field-claim-panel { scroll-margin-top: 112px; }
+
+
+/* Keep matching field suggestions directly ABOVE the Field name entry.
+   Compact buttons are still 48px tall for comfortable mobile tapping. */
+.fm-field-inline-matches:empty { display: none; }
+.fm-field-inline-matches { min-width: 0; }
+.fm-field-inline-matches .fm-field-search-match-count {
+  margin: 0 0 5px;
+  font-size: 10px;
+  letter-spacing: .09em;
+}
+.fm-field-inline-matches .fm-field-search-suggestions {
+  gap: 5px;
+  max-height: 172px;
+  overflow-y: auto;
+}
+.event-desk .fm-field-inline-matches .fm-field-search-result {
+  min-height: 48px;
+  gap: 9px;
+  padding: 7px 10px;
+  border-radius: 7px;
+}
+.fm-field-inline-matches .fm-field-search-result-main {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  column-gap: 8px;
+  row-gap: 2px;
+}
+.fm-field-inline-matches .fm-field-search-result-main strong {
+  font-size: 13px;
+  line-height: 1.3;
+}
+.fm-field-inline-matches .fm-field-search-result-main small {
+  font-size: 11px;
+  line-height: 1.3;
+}
+.fm-field-inline-matches .fm-field-search-arrow { font-size: 19px; }
+.fm-field-inline-matches .fm-field-search-empty {
+  padding: 9px 10px;
+  font-size: 12px !important;
+}
+@media (max-width: 720px) {
+  .fm-field-inline-matches .fm-field-search-suggestions { max-height: min(21dvh, 150px); }
+  .fm-field-inline-matches .fm-field-search-result-main { display: grid; gap: 2px; }
+  .fm-field-inline-matches .fm-field-search-result-main strong { font-size: 13px; }
+  .fm-field-inline-matches .fm-field-search-result-main small { font-size: 11px; }
+}
+
+
+/* Directory-backed venue details appear automatically after choosing a field.
+   These are read-only reference values; the trusted fieldId remains the
+   server-side source of truth for ownership verification. */
+.fm-field-prefill {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  margin-top: 10px;
+  padding: 13px 14px;
+  border: 1px solid #d3dfcb;
+  border-radius: 9px;
+  background: #f6faf3;
+}
+.fm-field-prefill-heading { display: grid; gap: 3px; }
+.fm-field-prefill-heading strong { color: #274929; font-size: 13px; line-height: 1.3; }
+.fm-field-prefill-heading small {
+  color: #60736a;
+  font-size: 11px;
+  line-height: 1.35;
+}
+.fm-field-prefill-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 9px;
+  min-width: 0;
+}
+.fm-field-prefill-grid .fm-field-prefill-address { grid-column: 1 / -1; }
+.event-desk .fm-field-search .fm-field-prefill-grid label {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: #486152;
+  font-size: 12px;
+  font-weight: 750;
+}
+.event-desk .fm-field-search .fm-field-prefill-grid input[readonly] {
+  width: 100%;
+  min-width: 0;
+  height: 39px;
+  min-height: 39px;
+  border: 1px solid #cfdbd0;
+  border-radius: 7px;
+  background: #eef4e9;
+  color: #203c34;
+  font-size: 13px;
+  font-weight: 550;
+  cursor: default;
+  text-overflow: ellipsis;
+}
+@media (max-width: 720px) {
+  .fm-field-prefill { padding: 12px; }
+  .fm-field-prefill-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fm-field-prefill-grid .fm-field-prefill-address { grid-column: 1 / -1; }
+  .event-desk .fm-field-search .fm-field-prefill-grid input[readonly] { font-size: 12px; }
+}
