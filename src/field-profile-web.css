@@ -1,0 +1,48 @@
+/* Owner-only venue profile controls, following the existing LIGHT Field Manager UI. */
+.event-desk .fm-venue-profile{margin-block:16px;padding:clamp(16px,3.5vw,25px)}
+.fm-venue-profile .fm-section-head{align-items:center}
+.fm-venue-profile .fm-section-head p:not(.fm-kicker){color:#566579;font-size:13px;line-height:1.4}
+.fm-venue-profile .fm-profile-preview{
+  display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:8px 13px;
+  text-decoration:none;border-radius:8px;white-space:nowrap;font-size:12px;font-weight:800
+}
+.fm-profile-content{display:grid;grid-template-columns:110px minmax(0,1fr);gap:17px;align-items:center;min-width:0;margin:17px 0}
+.fm-profile-logo-box{display:grid;place-items:center;width:110px;height:110px;overflow:hidden;
+  border:1px solid #bed3bd;border-radius:10px;background:#e8f1e6;color:#587253;text-align:center}
+.fm-profile-logo-box img{width:100%;height:100%;object-fit:contain}
+.fm-profile-logo-box img[hidden],.fm-profile-logo-box span[hidden]{display:none!important}
+.fm-profile-logo-box span{font-weight:850;font-size:12px;letter-spacing:.08em}
+.fm-profile-upload{display:grid;gap:8px;min-width:0}
+.fm-profile-upload label{display:grid;gap:8px;color:#233d43;font-size:13px;font-weight:800}
+.fm-profile-upload input[type=file]{width:100%;max-width:100%;padding:10px;border:1px solid #b3c4c8;border-radius:8px;background:#fff;color:#263747;font-size:12px}
+.fm-profile-upload button{justify-self:start;padding:10px 15px;min-height:41px}
+.fm-profile-upload p{margin:0;font-size:12px;line-height:1.45}
+.fm-profile-name-toggle{display:flex;align-items:center;gap:12px;padding:13px 14px;border:1px solid #d0dec9;border-radius:10px;background:#f5faee;cursor:pointer}
+.fm-profile-name-toggle input{width:21px;height:21px;flex:none;accent-color:#8bcf19;cursor:pointer}
+.fm-profile-name-toggle span{display:grid;gap:4px}
+.fm-profile-name-toggle strong{color:#24364a;font-size:14px}
+.fm-profile-name-toggle small{color:#556775;font-size:12px;line-height:1.3}
+.fm-venue-profile [data-profile-status]{color:#457532;font-size:12px;margin:12px 0 0}
+.fm-venue-profile [data-profile-status].fm-profile-error{color:#a43636}
+@media(max-width:680px){
+  .fm-profile-content{grid-template-columns:82px minmax(0,1fr);gap:12px}
+  .fm-profile-logo-box{width:82px;height:82px}
+  .fm-venue-profile .fm-section-head{align-items:flex-start;flex-wrap:wrap;gap:11px}
+  .fm-venue-profile .fm-profile-preview{font-size:11px}
+}
+.fm-profile-scene {display:flex;align-items:center;gap:17px;margin:16px 0}
+.fm-profile-scene[hidden],.fm-profile-portrait [hidden]{display:none}
+.fm-profile-scene label {display:grid;gap:6px;font-weight:800;color:#233d43;font-size:13px}
+.fm-profile-scene select {width:100%;min-height:42px;padding:7px;border:1px solid #b3c4c8;border-radius:7px;background:white;color:#233d43}
+.fm-profile-scene button {margin-top:10px;min-height:42px;padding:8px 13px}
+.fm-profile-portrait {position:relative;width:clamp(90px,24vw,138px);flex:none;overflow:hidden;border-radius:8px;container-type:inline-size;background:#142129}
+.fm-profile-portrait>[data-scene-photo] {display:block;width:100%;height:100%}
+.fm-profile-portrait::after {content:'';position:absolute;inset:0;pointer-events:none;background:#0711185e;
+  -webkit-backdrop-filter:blur(2px);backdrop-filter:blur(2px);
+  -webkit-mask-image:linear-gradient(transparent 39%,#000 75%);mask-image:linear-gradient(transparent 39%,#000 75%)}
+.fm-profile-portrait [data-scene-sign] {position:absolute;display:grid;grid-template-rows:minmax(0,1fr);place-items:center;overflow:hidden}
+.fm-profile-portrait [data-scene-sign]:has(img:not([hidden]) + span:not([hidden])) {grid-template-rows:minmax(0,1fr) auto}
+.fm-profile-portrait [data-scene-sign] img {width:100%;height:100%;min-width:0;min-height:0;object-fit:contain}
+.fm-profile-portrait [data-scene-sign] span {max-width:100%;font:800 3.4cqw/1.05 system-ui;color:#f1ede4;text-align:center;text-wrap:balance;overflow-wrap:anywhere}
+.fm-profile-portrait [data-scene-sign] img:not([hidden]) + span {font-size:3.15cqw}
+.fm-profile-controls {min-width:0;margin:0;padding:0;border:0}

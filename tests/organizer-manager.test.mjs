@@ -34,15 +34,11 @@ test('creating a league shows its permanent ID and retries the same creation req
  assert.equal(h.window.document.querySelector('.fm-league-id').value,'PBN-LG-CREATED');
  assert.equal(h.window.document.querySelector('[data-org-form="league"]'),null);assert.deepEqual(h.errors,[]);
 });
-test('normal members get a free one-off practice tournament with no entry-fee fields',async t=>{
- const h=await controllerHarness(server());t.after(h.close);h.api.route('match-control');await settle();
- click(h,'[data-action="open-new-event"]');await settle();
- const doc=h.window.document;
- assert.deepEqual([...doc.querySelector('#newEventRegistration-competitionType').options].map(o=>o.value),['PRACTICE']);
- assert.equal(doc.querySelector('[data-registration="eventScope"]'),null);
- assert.equal(doc.querySelector('[data-registration$="PriceCents"]'),null);
- assert.deepEqual([...doc.querySelector('#newEventRegistration-organizerKey').options].map(o=>o.value),['PERSONAL']);
- assert.match(doc.querySelector('#modalBody').textContent,/one-off practice tournaments/);assert.deepEqual(h.errors,[]);
+test('one-off player matches open in GameTime from the workspace chooser',async t=>{
+ const h=await controllerHarness(server(),{startRole:null});t.after(h.close);const doc=h.window.document;
+ assert.ok(doc.querySelector('a[href$="/game-time/app/controller"]'));
+ assert.equal(doc.querySelector('[data-action="open-new-event"]'),null);
+ assert.deepEqual(h.errors,[]);
 });
 test('league owners create a saved season and add an event to its ID',async t=>{
  const h=await controllerHarness(server({leagues:[league],fields:[],programs:[]}));t.after(h.close);h.api.route('event-library');await settle();
@@ -67,7 +63,7 @@ test('switching a league tournament to practice removes fees and sends zero entr
  assert.deepEqual([p.divisions[0].earlyPriceCents,p.divisions[0].regularPriceCents,p.divisions[0].latePriceCents],[0,0,0]);assert.deepEqual(h.errors,[]);
 });
 test('verified venues get competition tools while pending venues only see verification',async t=>{
- const verified=await controllerHarness(server({leagues:[],fields:[field],programs:[]}));t.after(verified.close);verified.api.route('field-hub');await settle();
+ const verified=await controllerHarness(server({leagues:[],fields:[field],programs:[]}));t.after(verified.close);verified.api.route('all-events');await settle();
  assert.ok(verified.window.document.querySelector('[data-org-action="program"][data-kind="SERIES"]'));
  click(verified,'[data-org-action="event"]');assert.equal(verified.window.document.querySelector('#newEventRegistration-organizerKey').value,'FIELD:'+field.id);
  const pending=await controllerHarness(server());t.after(pending.close);pending.api.route('field-hub');await settle();

@@ -1,0 +1,23 @@
+body.player-controller{background:#070c12;color:#f4f2e4;color-scheme:dark}
+.player-controller .app-shell{max-width:1100px;background:#0a1019}
+.player-control-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:16px}
+.player-control-heading h1{font-size:24px;margin:0}
+.player-control-actions{display:grid;gap:10px;margin-bottom:20px}
+.player-controller .desk-event-row{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;padding:16px;margin-block:10px;border:1px solid #d1c8974d;border-radius:10px;background:#131e2c;color:#f4f2e4;text-align:left}
+.player-controller .desk-event-row span{min-width:0}
+.player-controller .desk-event-row strong,.player-controller .desk-event-row small{display:block;overflow-wrap:anywhere}
+.player-controller .desk-event-row small{color:#aebcc6;font-size:12px}
+.player-controller .desk-event-date{display:grid;min-width:36px;text-align:center;color:#edd192}
+.player-controller .desk-event-info{flex:1}
+.player-controller .desk-event-row b{font-size:13px;color:#edd192}
+.player-controller .desk-event-row img{width:36px;height:36px;object-fit:contain}
+.player-controller .event-command-hero,.player-controller .setup-path,.player-controller .event-tools{margin:12px 0;padding:16px;border:1px solid #cfc3913d;border-radius:10px}
+.player-controller .setup-step{display:flex;align-items:center;gap:12px;width:100%;padding:12px;background:transparent;color:inherit;border:0;border-bottom:1px solid #cfc39133;text-align:left}
+.player-controller .setup-step span{flex:1}.player-controller .setup-step small{display:block;color:#adbdc8}
+.player-controller .event-tools button{display:block;min-height:44px;width:100%;margin-top:8px}
+.player-controller .readiness-bar{height:4px;background:#293543}.player-controller .readiness-bar span{display:block;height:100%;background:#e4cb8e}
+.player-controller .event-publication,.player-controller .readiness-head p{font-size:13px;color:#adbdc8}
+.player-controller .event-next-action{margin-top:20px}
+.player-controller .event-next-action .primary{width:100%;margin-top:12px}
+.player-controller .event-command-screen h2{margin-top:8px}
+.player-controller .arena-controller{min-height:620px}

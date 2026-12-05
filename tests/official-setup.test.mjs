@@ -108,7 +108,7 @@ test('quick tournament shows visibility and aligns the same-day end date', async
   }); t.after(harness.close);
   await harness.api.officialSetup.show('TOURNAMENT');
   const doc = harness.window.document;
-  assert.match(doc.querySelector('summary').textContent, /Public/);
+  assert.match(doc.querySelector('#modalBody summary').textContent, /Public/);
   fill(harness.window, '#setup-date', '2030-06-05', true);
   assert.equal(doc.querySelector('#setup-endDate').value, '2030-06-05');
   fill(harness.window, '#setup-date', '2030-06-04', true);

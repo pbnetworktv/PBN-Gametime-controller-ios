@@ -47,34 +47,35 @@ test('Match Control only asks for agreements that are still active', () => {
   const ownClosed={...closed[2],canDelete:true};assert.ok(render([ownClosed]).includes('data-delete-id="'+ownClosed.id+'"'));assert.ok(render([ownClosed]).includes(ownClosed.name));
 });
 
-test('verified field owners preview a community update before publishing with native authentication', async t => {
-  const h = await controllerHarness(hubServer()); t.after(h.close);
-  h.api.route('field-hub'); await settle();
-  let doc = h.window.document;
-  assert.equal(doc.querySelector('.desk-page-heading h1').textContent, 'Venues & community');
+function communityServer(upcoming = []) {
+  const board = { canPost:true, field:fieldA, viewer:{name:'Operator A',imageUrl:null}, followed:true, showBannerName:true, officialPosts:[], communityPosts:[] };
+  const hub = hubServer();
+  return req => {
+    if (req.path === '/api/game-time/field-community/field-a/activity') return response({section:'upcoming',teams:[],upcoming,unavailableSources:[]});
+    if (req.path === '/api/game-time/field-community/field-a') {
+      if(req.method==='POST') return response({});
+      return response(board);
+    }
+    return hub(req);
+  };
+}
+
+test('verified field owners compose a community update before posting with native authentication',async t=>{
+  const h=await controllerHarness(communityServer(),{liveBoard:true});t.after(h.close);
+  h.api.route('field-hub');await settle();
+  const doc=h.window.document;
   assert.ok(doc.querySelector('.fm-field-cards').textContent.includes('Test Field'));
-  doc.querySelector('[data-fm-action="new-post"]').click();
-  fill(h, '#fmPostForm [name="title"]', 'Friday night <img src=x>');
-  fill(h, '#fmPostForm [name="body"]', 'Open play & community news.');
-  fill(h, '#fmPostForm [name="endsAt"]', '2099-12-05T20:00');
-  submit(h, '#fmPostForm');
-  assert.ok(doc.querySelector('.fm-publish-review'));
-  assert.equal(posts(h).length, 0, 'reviewing does not publish');
-  assert.equal(doc.querySelector('img[src=x]'), null);
-  doc.querySelector('[data-fm-action="publish"]').click();
-  await settle();
-  assert.equal(posts(h).length, 1);
-  const saved = posts(h)[0];
-  assert.equal(saved.body.action, 'SAVE_POST');
-  assert.equal(saved.body.fieldId, fieldA.id);
-  assert.equal(saved.body.kind, 'UPDATE');
-  assert.equal(saved.body.state, 'PUBLISHED');
-  assert.equal(saved.body.startsAt, null);
-  assert.equal(saved.headers.Authorization, 'Bearer local-test-token');
-  assert.equal(saved.headers['X-PBN-Native-Client'], 'game-time-controller');
-  assert.ok(doc.querySelector('.fm-post').textContent.includes('Friday night <img src=x>'));
-  assert.equal(doc.querySelector('img[src=x]'), null);
-  assert.deepEqual(h.errors, []);
+  doc.querySelector('.gt-social-prompt-photo').click();await settle();
+  const text=doc.querySelector('dialog textarea');
+  Object.getOwnPropertyDescriptor(h.window.HTMLTextAreaElement.prototype,'value').set.call(text,'Friday night <img src=x>');
+  text.dispatchEvent(new h.window.Event('input',{bubbles:true}));await settle();
+  const writes=()=>h.requests.filter(r=>r.method==='POST' && r.path.endsWith('/field-a'));
+  assert.equal(writes().length,0);assert.equal(doc.querySelector('img[src=x]'),null);
+  doc.querySelector('dialog.gt-new-post button[type=submit]').click();await settle();
+  assert.equal(writes().length,1);
+  assert.equal(writes()[0].body.body,'Friday night <img src=x>');assert.equal(writes()[0].body.action,'COMMUNITY_POST');
+  assert.equal(writes()[0].headers.authorization,'Bearer local-test-token');assert.equal(writes()[0].headers['x-pbn-native-client'],'game-time-controller');
+  assert.deepEqual(h.errors,[]);
 });
 
 test('a field claim remains pending and never grants publishing access in the client', async t => {
@@ -99,7 +100,7 @@ test('editing and unpublishing carry the saved post version instead of creating 
   const hub = baseHub();
   hub.posts = [{ id: 'draft-a', version: 4, fieldId: fieldA.id, fieldName: fieldA.name, kind: 'UPDATE', title: 'Weekend hours', body: 'Original hours', endsAt: '2099-12-05T20:00:00Z', state: 'DRAFT', updatedAt: '2099-01-01T00:00:00Z' }];
   const h = await controllerHarness(hubServer(hub)); t.after(h.close);
-  h.api.route('field-hub'); await settle();
+  h.api.route('field-hub'); await settle();h.api.route('settings');await settle();
   const doc = h.window.document;
   doc.querySelector('[data-fm-action="edit"]').click(); await settle();
   fill(h, '#fmPostForm [name="body"]', 'Updated opening hours');
@@ -130,24 +131,22 @@ test('late field ownership replies cannot cross an account change', async t => {
   assert.equal(draws, 1);
 });
 
-test('league filters and Match Control use shared workspaces while preserving a running match', async t => {
+test('venue events and Event Control use shared workspaces while preserving a running match', async t => {
   const remote = [
     { id: 'cup-a', name: 'League A Cup', eventType: 'Paintball tournament', visibility: 'PUBLIC', startDate: '2099-12-05', registrationProfile: { leagueName: 'League A', leagueId: 'league-a' } },
     { id: 'cup-b', name: 'League B Cup', eventType: 'Paintball tournament', visibility: 'PRIVATE', startDate: '2099-12-06', registrationProfile: { leagueName: 'League B', leagueId: 'league-b' } },
     { id: 'challenge-a', name: 'Alpha vs Bravo', eventType: 'Paintball challenge', visibility: 'PRIVATE', startDate: '2099-12-07', canViewEventCode: false, eventCode: 'PRIVATE-INVITE' }
   ];
   const h = await controllerHarness(hubServer(baseHub(), [], remote)); t.after(h.close);
-  h.api.route('event-library'); await settle();
+  h.api.route('all-events'); await settle();
   const doc = h.window.document;
-  doc.querySelector('[data-action="filter-manager-league"][data-league="league-a"]').click();
-  assert.deepEqual([...doc.querySelectorAll('.desk-record:not([hidden])')].map(row => row.dataset.deskEvent), ['cup-a']);
-  const state = h.local('practice-active'), before = structuredClone(state.controller);
-  h.api.route('match-control'); await settle();
-  assert.equal(doc.querySelector('.desk-page-heading h1').textContent, 'Match Control');
-  doc.querySelector('[data-action="filter-manager-matches"][data-kind="challenge"]').click();
-  assert.deepEqual([...doc.querySelectorAll('[data-manager-match]')].map(row => row.dataset.managerMatch), ['challenge-a']);
+  assert.ok(doc.querySelector('[data-event-id="cup-a"]'));assert.ok(doc.querySelector('[data-event-id="cup-b"]'));
+  const state=h.local('practice-active'),before=structuredClone(state.controller);
+  h.api.route('match-control');await settle();
+  assert.equal(doc.querySelector('.desk-page-heading h1').textContent,'Event Control');
+  assert.equal(doc.querySelector('[data-event-id="challenge-a"]'),null);
   assert.ok(!doc.body.textContent.includes('PRIVATE-INVITE'));
-  doc.querySelector('.desk-resume [data-route="live-controller"]').click();
+  doc.querySelector('[data-action="resume-saved-session"][data-event-id="practice-active"]').click();
   assert.ok(doc.querySelector('.arena-controller'));
   assert.equal(state.controller.gameMs, before.gameMs);
   assert.equal(state.controller.phase, before.phase);
@@ -156,21 +155,16 @@ test('league filters and Match Control use shared workspaces while preserving a 
   assert.deepEqual(h.errors, []);
 });
 
-test('field schedules keep other organizers read-only and avoid duplicating an owned event', async t => {
-  const own = { id: 'mine', name: 'My Cup', fieldId: 'field-a', venue: 'Test Field', eventType: 'Paintball tournament', startDate: '2099-12-05', startTime: '10:00', visibility: 'PRIVATE' };
-  const feed = [
-    { id: 'pbn:mine', name: 'My Cup', fieldId: 'field-a', startsAt: '2099-12-05T10:00:00', eventUrl: 'https://www.pbnetwork.tv/game-time/app/events/community/mine' },
-    { id: 'pbn:public', name: 'Visiting League Cup', fieldId: 'field-a', startsAt: '2099-12-06T10:00:00', eventUrl: 'https://www.pbnetwork.tv/game-time/app/events/community/public' },
-    { id: 'pbn:elsewhere', name: 'Other Venue Cup', fieldId: 'field-b', startsAt: '2099-12-06T10:00:00' }
-  ];
-  const h = await controllerHarness(hubServer(baseHub(), feed, [own])); t.after(h.close);
-  h.api.route('field-hub'); await settle();
-  const doc = h.window.document;
-  assert.equal(doc.querySelectorAll('.fm-field-event').length, 2);
-  assert.equal(doc.querySelectorAll('.fm-field-event [data-action="open-remote-event"]').length, 1);
-  assert.equal(doc.querySelector('.fm-field-event [data-event-id="public"]'), null);
-  assert.ok(doc.querySelector('.fm-field-event a[href$="/public"]'));
-  assert.equal(doc.querySelector('.fm-workspace').textContent.includes('Other Venue Cup'), false);
+test('the venue Upcoming tab lists each scheduled event with a read-only link', async t => {
+  const upcoming = ['My Cup','Visiting League Cup'].map((name,i)=>({id:'event-'+i,name,dateLabel:'Dec 5',startsAt:'2099-12-05T10:00:00Z',eventType:'Tournament',url:'/game-time/app/events/community/'+i}));
+  const h=await controllerHarness(communityServer(upcoming),{liveBoard:true});t.after(h.close);
+  h.api.route('field-hub');await settle();
+  const doc=h.window.document;
+  doc.querySelector('#gt-field-tab-upcoming').click();await settle();
+  const links=[...doc.querySelectorAll('.gt-venue-event-link')];
+  assert.equal(links.length,2);assert.match(links[1].href,/community\/1$/);
+  assert.equal(doc.querySelectorAll('[data-action="open-remote-event"]').length,0);
+  assert.match(doc.body.textContent,/Visiting League Cup/);
   assert.equal(belongsToField({ venue: 'Test Field' }, fieldA, [fieldA, fieldB]), false, 'an ambiguous venue name is never enough');
   assert.deepEqual(h.errors, []);
 });

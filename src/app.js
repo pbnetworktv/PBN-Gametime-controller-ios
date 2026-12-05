@@ -1,6 +1,7 @@
 import { registrationFields, readRegistrationFields, defaultRegistrationProfile, newRegistrationDivision } from './tournament-registration.js';
 import {mountNdaGate} from "./nda-ui.js";
 import {showAccessLoading} from "./access-loading.js";
+import { installNativeVenue } from "./venue-native.js";
 import { App } from "@capacitor/app";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { PBNControllerAudio } from "@pbnetwork/controller-audio";
@@ -15,9 +16,9 @@ import { createControllerAudio, isAudioCancellation } from "./controller-audio.j
 import { Geolocation } from "@capacitor/geolocation";
 import { createPbnRequest } from "./companion-api.js";
 import { controllerEventFromLink } from "./controller-handoff.js";
-import { staffJoinView, organizerStaffView } from "./companion-view.js";
+import { htmlText, staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
-import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems, deskItems } from "./companion-home.js";
+import { companionHomeView, deskIcon, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems, deskItems } from "./companion-home.js";
 import { calendarDate, calendarToday, calendarMonthDate, initialCalendarDate, shiftCalendarDay, shiftCalendarMonth } from "./desk-calendar.js";
 import {createPermanentDeletion,deleteResourceButton} from "./permanent-deletion.js";
 import { eventListingControls } from "./event-listing-controls.js";
@@ -30,9 +31,40 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
 
 (() => {
   "use strict";
+  const playerController = Capacitor.getPlatform() !== 'ios' && (location.pathname.startsWith('/game-time/player-controller-assets/') || new URLSearchParams(location.search).get('product') === 'player');
+  const embeddedController = playerController && window.parent !== window;
+  window.pbnControllerProduct = playerController ? 'GAMETIME' : 'FIELD_MANAGER';
+  document.body.classList.toggle('player-controller', playerController);
+  let parentOrigin = location.origin, embeddedSession = null, connectSession;
+  const sessionReady = embeddedController ? new Promise(resolve => { connectSession = resolve; }) : Promise.resolve();
+  if (embeddedController) {
+    window.addEventListener('message', event => {
+      const allowed = event.origin === location.origin || ['capacitor://localhost','http://localhost','https://localhost'].includes(event.origin);
+      if (event.source !== window.parent || !allowed || event.data?.type !== 'pbn:controller-session') return;
+      const session = event.data.session;
+      if (!session?.user?.id || typeof session.token !== 'string') return;
+      parentOrigin = event.origin;
+      embeddedSession = {...session,cookie:!session.token};
+      connectSession();
+    });
+    const notifyParent = () => window.parent.postMessage({type:'pbn:controller-ready'}, '*');
+    notifyParent();
+    window.addEventListener('pageshow', notifyParent);
+  }
+  function navigateToGameTime(path) {
+    if (embeddedController) window.parent.postMessage({type:'pbn:controller-navigate',path}, parentOrigin);
+    else window.location.assign('https://www.pbnetwork.tv/game-time/app'+path);
+  }
+  function eventControllerProduct(event) {
+    if (event?.controllerProduct) return event.controllerProduct;
+    if (/scrimmage|challenge|practice/i.test(event?.eventType || '')) return 'GAMETIME';
+    const profile = event?.registrationProfile;
+    return profile?.competitionType === 'PRACTICE' && (!profile.organizerType || profile.organizerType === 'PERSONAL') && !profile.leagueId && !profile.leagueName ? 'GAMETIME' : 'FIELD_MANAGER';
+  }
+  const controllerMatchesProduct = event => eventControllerProduct(event) === window.pbnControllerProduct;
   let managerLeagueFilter = "", managerMatchFilter = "all";
   let newEventRegistrationDraft = null;
-  const STORAGE_KEY = "pbn_game_time_controller_v3";
+  const STORAGE_KEY = playerController ? "pbn_game_time_player_controller_v1" : "pbn_game_time_controller_v3";
   const EVENT_LOG_KEY = "pbn_game_time_action_log_v1";
   const VENUE_DIRECTORY_KEY = "pbn_controller_venue_directory_v1";
   const AUTH_SESSION_KEY = "pbn_member_session_v1";
@@ -50,27 +82,56 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let startupLoading = true, restoringSession = null, startupProgress = .08, startupMessage = 'Restoring your sign-in…';
   let staffInviteOpening = null, launchLinkReady = Promise.resolve();
   function controllerLoading(message = startupMessage, progress = startupProgress) {
-    startupMessage = message; startupProgress = progress;
-    showAccessLoading(app, {product:'controller', message, progress});
+    startupMessage = message;
+    startupProgress = progress;
+    if(playerController)message=message.replaceAll("Field Manager","Match Controller");
+    showAccessLoading(app, { product: playerController?"game-time":"controller", message, progress });
   }
   let ndaApproved=false,ndaGatePromise=null,ndaDestroy=null;
-  async function ensureControllerNda(){
-    if(ndaGatePromise)return ndaGatePromise;
-    const generation=accountGeneration;
+  async function ensureControllerNda() {
+    if (ndaGatePromise) return ndaGatePromise;
+    const generation = accountGeneration;
     loginMusic?.pause();
-    ndaApproved=false;staffAuthReady=false;
-    if(modal.open)modal.close();
-    ndaGatePromise=(async()=>{
-     const session=await readSecureSession();
-     return new Promise(resolve=>{
-      ndaDestroy=mountNdaGate(app,{
-        product:'controller',
-        onStateChange:status=>{if(status.error&&generation===accountGeneration){loginNotice=status.error;ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;void signOut(true);resolve(false);}},
-        request:(path,options)=>authRequest(path,options,session?.token),
-        onAccepted:()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation!==accountGeneration){resolve(false);return;}ndaApproved=true;controllerLoading('Preparing Field Manager…',.4);resolve(true);},
-        onDeclined:async()=>{ndaDestroy?.();ndaDestroy=null;ndaGatePromise=null;if(generation===accountGeneration)await signOut();resolve(false);}
+    ndaApproved = false;
+    staffAuthReady = false;
+    if (modal.open) modal.close();
+    ndaGatePromise = (async () => {
+      const session = await readSecureSession();
+      return new Promise((resolve) => {
+        ndaDestroy = mountNdaGate(app, {
+          product: playerController?"game-time":"controller",
+          onStateChange: (status) => {
+            if (status.error && generation === accountGeneration) {
+              loginNotice = status.error;
+              ndaDestroy?.();
+              ndaDestroy = null;
+              ndaGatePromise = null;
+              void signOut(true);
+              resolve(false);
+            }
+          },
+          request: (path, options3) => authRequest(path, options3, session?.token),
+          onAccepted: () => {
+            ndaDestroy?.();
+            ndaDestroy = null;
+            ndaGatePromise = null;
+            if (generation !== accountGeneration) {
+              resolve(false);
+              return;
+            }
+            ndaApproved = true;
+            controllerLoading("Preparing Field Manager\u2026", 0.4);
+            resolve(true);
+          },
+          onDeclined: async () => {
+            ndaDestroy?.();
+            ndaDestroy = null;
+            ndaGatePromise = null;
+            if (generation === accountGeneration) await signOut();
+            resolve(false);
+          }
+        });
       });
-     });
     })();
     return ndaGatePromise;
   }
@@ -84,6 +145,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     authenticated: false,
     authMode: null,
     member: null,
+    startRole: null,
     remoteEvents: [],
     remoteSetups: [],
     officialSetupPending: null,
@@ -97,7 +159,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     operator: { name: "Demo Operator", role: "Event Director" },
     session: { active: false, type: null, label: null, format: null, pointLimit: null, deckStyle: null },
     league: { id: "league-demo", name: "PBN Demo League", season: "2026 Season" },
-    event: { id: "event-demo", source: "demo", name: "Fall Championship", date: "Sep 19–20, 2026", startDate: "2026-09-19", endDate: "2026-09-20", venue: "PBN Field Complex", format: "Race-to preset", status: "Draft" },
+    event: { id: "event-demo", source: "demo", name: "Fall Championship", date: "Sep 19\u201320, 2026", startDate: "2026-09-19", endDate: "2026-09-20", venue: "PBN Field Complex", format: "Race-to preset", status: "Draft" },
     divisions: [{ id: "d1", name: "Open X-Ball", teams: 8, format: "Race-to-4" }, { id: "d2", name: "3v3 Novice", teams: 6, format: "Race-to-2" }],
     teams: ["RED LEGION", "DAMAGE", "AFTERMATH", "DYNASTY", "IMPACT", "HEAT", "INFAMOUS", "REBELS"],
     fields: [{ id: "f1", name: "Field 1", pitLeft: "Pit 1", pitRight: "Pit 2" }, { id: "f2", name: "Field 2", pitLeft: "Pit 3", pitRight: "Pit 4" }],
@@ -149,7 +211,20 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function loadState(key = STORAGE_KEY) {
     try {
-      const saved = JSON.parse(localStorage.getItem(key));
+      let saved = JSON.parse(localStorage.getItem(key));
+      if (!saved && playerController && key.startsWith(STORAGE_KEY+':')) {
+        const legacy = JSON.parse(localStorage.getItem(key.replace(STORAGE_KEY,'pbn_game_time_controller_v3')));
+        if (legacy) {
+          legacy.eventWorkspaces = Object.fromEntries(Object.entries(legacy.eventWorkspaces || {}).filter(([,workspace]) => controllerMatchesProduct(workspace.event)));
+          if (!controllerMatchesProduct(legacy.event)) {
+            legacy.activeEventId = null;
+            legacy.controller = clone(defaultState.controller);
+            legacy.session = clone(defaultState.session);
+            legacy.route = 'match-control';
+          }
+          saved = legacy;
+        }
+      }
       if (!saved || saved.version !== 3) return clone(defaultState);
       const migratedAudio = saved.audio?.cueLibraryVersion === 2 ? { ...clone(defaultState.audio), ...saved.audio } : clone(defaultState.audio);
       const migrated = { ...clone(defaultState), ...saved, audio: migratedAudio, controller: { ...clone(defaultState.controller), ...saved.controller || {} } };
@@ -497,6 +572,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return Boolean(event.coinChallenge || event.matchTerms && event.eventType !== "Paintball tournament");
   }
   async function readSecureSession() {
+    if (embeddedController) return embeddedSession;
     if (volatileSession) return volatileSession;
     try {
       const value = await SecureStorage.getItem(AUTH_SESSION_KEY);
@@ -506,6 +582,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   async function writeSecureSession(session) {
+    if (embeddedController) {embeddedSession=session;return;}
     volatileSession = session;
     try {
       await SecureStorage.setItem(AUTH_SESSION_KEY, JSON.stringify(session));
@@ -514,6 +591,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   async function clearSecureSession() {
+    if (embeddedController) {embeddedSession=null;return;}
     volatileSession = null;
     try {
       await SecureStorage.removeItem(AUTH_SESSION_KEY);
@@ -526,9 +604,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return (configured || DEFAULT_API_ORIGIN).replace(/\/$/, "");
   }
   function isHostedController() {
-    return /^https?:$/.test(window.location.protocol) && window.location.pathname === "/game-time-controller/index.html";
+    return /^https?:$/.test(window.location.protocol) && ["/game-time-controller/index.html","/game-time/player-controller-assets/index.html"].includes(window.location.pathname);
   }
-  const authRequest = createPbnRequest({ origin: authApiOrigin, nativeHttp: Capacitor.getPlatform() === "ios" ? (options) => CapacitorHttp.request(options) : null });
+  const controllerRequest = createPbnRequest({ origin: authApiOrigin, nativeHttp: Capacitor.getPlatform() === "ios" ? (options3) => CapacitorHttp.request(options3) : null });
+  const authRequest = (path,options={},token=null) => controllerRequest(path,{...options,headers:{...options.headers,'X-PBN-Controller-Mode':playerController?'player':'field-manager'}},token);
+  if (Capacitor.getPlatform() === "ios") installNativeVenue(readSecureSession, options => CapacitorHttp.request(options));
   const hasMemberSession = (session) => !!session?.user?.id && (!!session.token || isHostedController());
   async function acceptAuthSession(session) {
     startupLoading = true;
@@ -569,46 +649,69 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   const fieldManager = createFieldManager({
     root: app,
     stamp: () => `${state.ownerUserId}:${accountGeneration}`,
-    request: async (path, options = {}) => {
+    request: async (path, options3 = {}) => {
       const generation = accountGeneration, owner = state.ownerUserId;
       const session = await readSecureSession();
-      if (generation !== accountGeneration || owner !== state.ownerUserId || state.authMode !== 'member' || !hasMemberSession(session)) throw Error('Sign in to your PBN account to manage a field.');
-      const result = await authRequest(path, options, session.token);
-      if (generation !== accountGeneration || owner !== state.ownerUserId) throw Error('The signed-in account changed.');
+      if (generation !== accountGeneration || owner !== state.ownerUserId || state.authMode !== "member" || !hasMemberSession(session)) throw Error("Sign in to your PBN account to manage a field.");
+      const result = await authRequest(path, options3, session.token);
+      if (generation !== accountGeneration || owner !== state.ownerUserId) throw Error("The signed-in account changed.");
       return result;
     },
-    changed: () => { if (!startupLoading && !modal.open && ['field-hub', 'command-home'].includes(state.route)) render(); },
+    changed: () => {
+      if (!startupLoading && !modal.open && ["field-hub", "command-home", "settings", "all-events"].includes(state.route)) render();
+    },
     navigate: route,
     events: () => state.remoteEvents || []
   });
   const organizerManager = createOrganizerManager({
-    root: app, stamp: () => `${state.ownerUserId}:${accountGeneration}`,
-    request: async (path, options = {}) => {
-      const generation=accountGeneration, owner=state.ownerUserId, session=await readSecureSession();
-      if(generation!==accountGeneration||owner!==state.ownerUserId||state.authMode!=='member'||!hasMemberSession(session))throw Error('Sign in to manage your organizers.');
-      const value=await authRequest(path,options,session.token);
-      if(generation!==accountGeneration||owner!==state.ownerUserId)throw Error('The signed-in account changed.');
+    root: app,
+    stamp: () => `${state.ownerUserId}:${accountGeneration}`,
+    request: async (path, options3 = {}) => {
+      const generation = accountGeneration, owner = state.ownerUserId, session = await readSecureSession();
+      if (generation !== accountGeneration || owner !== state.ownerUserId || state.authMode !== "member" || !hasMemberSession(session)) throw Error("Sign in to manage your organizers.");
+      const value = await authRequest(path, options3, session.token);
+      if (generation !== accountGeneration || owner !== state.ownerUserId) throw Error("The signed-in account changed.");
       return value;
     },
-    changed: () => { if(!startupLoading&&!modal.open&&['field-hub','event-library','command-home'].includes(state.route))render(); },
+    changed: () => {
+      if (!startupLoading && !modal.open && ["field-hub", "all-events", "event-library", "command-home"].includes(state.route)) render();
+    },
     member: () => state.member,
-    openTournament: preset => showNewEventSetup(preset)
+    openTournament: (preset) => showNewEventSetup(preset)
   });
   function forgetDeletedWorkspaces(ids) {
-    const removed=new Set(ids);
-    for(const [localId,pending]of Object.entries(state.pendingCreations||{}))if(removed.has(pending.createdId))removed.add(localId);
-    if(removed.has(state.activeEventId)) {
-      stopFrame();stopControllerAudio();clearTimeout(syncTimer);
-      state.activeEventId=null;state.event={id:"",source:"local",name:"Choose an event",venue:"",status:"Draft"};
-      state.controller=emptyControllerForEvent(null);state.session={...clone(defaultState.session),active:false,eventId:null};
-      state.scheduleDraft={...clone(defaultState.scheduleDraft),eventId:null};state.sync={...clone(defaultState.sync)};
-      for(const key of ["teams","divisions","fields","staff","schedule","standings","activity"])state[key]=[];
-      if(!["command-home","event-library","scrimmage-library","field-hub","match-control","settings"].includes(state.route))state.route="match-control";
+    const removed = new Set(ids);
+    for (const [localId, pending] of Object.entries(state.pendingCreations || {})) if (removed.has(pending.createdId)) removed.add(localId);
+    if (removed.has(state.activeEventId)) {
+      stopFrame();
+      stopControllerAudio();
+      clearTimeout(syncTimer);
+      state.activeEventId = null;
+      state.event = { id: "", source: "local", name: "Choose an event", venue: "", status: "Draft" };
+      state.controller = emptyControllerForEvent(null);
+      state.session = { ...clone(defaultState.session), active: false, eventId: null };
+      state.scheduleDraft = { ...clone(defaultState.scheduleDraft), eventId: null };
+      state.sync = { ...clone(defaultState.sync) };
+      for (const key of ["teams", "divisions", "fields", "staff", "schedule", "standings", "activity"]) state[key] = [];
+      if (!["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings"].includes(state.route)) state.route = "match-control";
     }
-    for(const id of removed){delete state.eventWorkspaces?.[id];delete state.pendingCreations?.[id];remoteRevisions.delete(id);coinConfirmations.delete(id);coinSyncedScores.delete(id);}
-    for(const [id,pending]of Object.entries(state.pendingCreations||{}))if(removed.has(pending.createdId)){delete state.pendingCreations[id];delete state.eventWorkspaces?.[id];}
-    state.remoteEvents=(state.remoteEvents||[]).filter(e=>!removed.has(e.id));state.remoteSetups=(state.remoteSetups||[]).filter(e=>!removed.has(e.id));
-    try{localStorage.setItem(logStorageKey(),JSON.stringify(getLog().filter(entry=>!removed.has(entry.eventId))));}catch{}
+    for (const id of removed) {
+      delete state.eventWorkspaces?.[id];
+      delete state.pendingCreations?.[id];
+      remoteRevisions.delete(id);
+      coinConfirmations.delete(id);
+      coinSyncedScores.delete(id);
+    }
+    for (const [id, pending] of Object.entries(state.pendingCreations || {})) if (removed.has(pending.createdId)) {
+      delete state.pendingCreations[id];
+      delete state.eventWorkspaces?.[id];
+    }
+    state.remoteEvents = (state.remoteEvents || []).filter((e) => !removed.has(e.id));
+    state.remoteSetups = (state.remoteSetups || []).filter((e) => !removed.has(e.id));
+    try {
+      localStorage.setItem(logStorageKey(), JSON.stringify(getLog().filter((entry) => !removed.has(entry.eventId))));
+    } catch {
+    }
     save();
   }
   const permanentDelete=createPermanentDeletion({
@@ -644,14 +747,87 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if(!target.localOnly){await Promise.allSettled([refreshRemoteEvents(),organizerManager.load(true),fieldManager.load(true)]);if(generation===accountGeneration)render();}
     },notify:toast
   });
-  function renderFieldHub() { const m=fieldManager.snapshot();page(learning.entry('venue')+fieldManager.fieldsView()+(m.mode!=='post'?organizerManager.fieldView(m.selected):''), 'command-home', 'command-screen field-manager-screen'); }
-  function renderMatchControl() {
-    const pending = (state.remoteSetups || []).filter(item => item.kind !== 'TOURNAMENT' && !item.canControl && item.visibility !== 'DELETED');
-    page(learning.entry('player')+managerMatchesView({ state, rows: deskItems(state), pending, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, filter: managerMatchFilter, loading: remoteEventsLoading, error: remoteEventsError }), 'command-home', 'command-screen field-manager-screen');
+  let guideKey = "", guideNode = null, fullVenue = false, tourStep = -1;
+  function renderVenueGuide() {
+    if (!window.createVenueWalkthrough || !ndaApproved || startupLoading) return false;
+    const manager = fieldManager.snapshot(), field = manager.hub?.owned.find(f => f.id === manager.selected);
+    if (!field || !state.member?.id) return false;
+    const key = [accountGeneration,state.member.id,field.id].join(":");
+    if (key !== guideKey) {
+      guideKey = key;
+      guideNode = window.createVenueWalkthrough({field, fields: manager.hub.fields, member: state.member,
+        organizers: organizerManager.context, refreshOrganizers: () => organizerManager.load(true),
+        defaultProfile: defaultRegistrationProfile,
+        nextEvent: leagueId => (state.remoteEvents || []).filter(event => event.fieldId === field.id && event.registrationProfile?.leagueId === leagueId && event.visibility !== "DELETED" && (event.endDate || event.startDate) >= localDateValue()).sort((a,b) => (a.startDate+a.startTime).localeCompare(b.startDate+b.startTime))[0],
+        dashboard: showTour => {
+          if (key !== guideKey || !["field-hub","command-home"].includes(state.route)) return;
+          tourStep = showTour ? 0 : -1;
+          fullVenue = true;
+          route("field-hub");
+        },
+        leave: () => { fullVenue = true; route("field-hub"); },
+        openWorkspace: async id => {
+          await refreshRemoteEvents();
+          const event = state.remoteEvents.find(e => e.id === id);
+          if (!event) throw Error("Refresh the event list and try again.");
+          await activateRemoteEvent(event);
+        }});
+    }
+    if (app.contains(guideNode) && guideNode.dataset.route === state.route) return true;
+    page('<div data-venue-guide-host></div>', "command-home", "command-screen field-manager-screen");
+    const host = app.querySelector("[data-venue-guide-host]");
+    if (host) {guideNode.dataset.route=state.route;host.append(guideNode);}
+    return true;
   }
-
+  const boardTour = [
+    ["Community","Post to your community","Share venue news or a poll. Players can reply with a photo."],
+    ["Teams","See who plays here","Open an affiliated team to see its roster."],
+    ["Upcoming","See what’s scheduled","Find events and player matches hosted at your field."]
+  ];
+  function dashboardActions() {
+    const status=guideNode?.guideStatus();
+    if (!status?.complete) return '<button type="button" class="secondary" data-action="venue-guide">Venue setup</button>';
+    const tour=boardTour[tourStep];
+    return (tour ? '<section class="venue-tour fm-panel" aria-live="polite"><small>'+tour[0]+' · '+(tourStep+1)+' of 3</small><h2>'+tour[1]+'</h2><p>'+tour[2]+'</p><button type="button" class="primary" data-action="venue-tour-next">'+(tourStep===2?'Finish tour':'Next')+'</button> <button type="button" class="secondary" data-action="venue-tour-finish">Skip tour</button></section>' : '');
+  }
+  function openVenueStep(kind) {
+    fullVenue=false;
+    renderVenueGuide();
+    guideNode?.openStep(kind);
+  }
+  window.refreshManagerPosts=()=>fieldManager.load(true);
+  window.managerBoardPosts=()=>fieldManager.snapshot().hub?.posts || [];
+  function renderFieldHub() {
+    const current=fieldManager.snapshot();
+    if (guideKey!==[accountGeneration,state.member?.id,current.selected].join(":")) {fullVenue=false;tourStep=-1;}
+    if (!fullVenue && renderVenueGuide()) return;
+    const m = fieldManager.snapshot();
+    page((m.hub?.owned.length ? dashboardActions() : '') + (guideNode?.guideStatus().complete ? "" : learning.entry("venue")) + fieldManager.fieldsView(), "command-home", "command-screen field-manager-screen");
+    if (fullVenue && guideNode?.guideStatus().complete) {
+      const shell=app.querySelector(".app-shell");
+      if(shell){
+        const status=guideNode.guideStatus();
+        shell.dataset.leagueHint=String(!status.hasLeague);
+        shell.dataset.eventHint=String(!status.hasEvent);
+        if(boardTour[tourStep]) shell.dataset.tourTab=boardTour[tourStep][0];
+      }
+    }
+  }
+  function renderMatchControl() {
+    if (playerController) return renderPlayerMatchControl();
+    const rows=deskItems(state).filter(row=>controllerMatchesProduct(row.event));
+    const content=rows.map(row=>row.local?renderSavedSession(row.id,row.workspace):renderRemoteEventSummary(row.event,'Open Event Control')).join('');
+    page('<div class="desk-page-heading"><h1>Event Control</h1></div><p>Choose your venue or league event to run its matches.</p><section class="fm-panel">'+(remoteEventsError?'<p role="alert">'+escapeHtml(remoteEventsError)+'</p>':'')+content+(!rows.length?'<p>No events ready for control.</p><button class="primary" data-route="all-events">Open Events</button>':'')+'</section>',"command-home","command-screen field-manager-screen");
+  }
+  function renderPlayerMatchControl() {
+    const rows=deskItems(state).filter(row=>controllerMatchesProduct(row.event));
+    const content=rows.map(row=>row.local?renderSavedSession(row.id,row.workspace):renderRemoteEventSummary(row.event,'Open match')).join('');
+    page('<div class="player-control-heading"><h1>Match Controller</h1><button type="button" class="secondary" data-action="refresh-events">Refresh</button></div>'+ 
+      '<div class="player-control-actions"><button class="primary" data-action="open-new-event">Create practice tournament</button><button class="secondary" data-player-path="/scrimmages">Scrimmages</button><button class="secondary" data-player-path="/coin-challenges">Challenges</button></div>'+ 
+      (remoteEventsError?'<p role="alert">'+escapeHtml(remoteEventsError)+'</p>':'')+content+(!rows.length?'<p>'+(remoteEventsLoading?'Loading matches…':'Your agreed scrimmages, ready challenges and practice tournaments appear here.')+'</p>':''),'command-home','player-control-home');
+  }
   async function loadRemoteEvents(token) {
-    const generation = accountGeneration,loadRun=++remoteEventsSequence;
+    const generation = accountGeneration, loadRun = ++remoteEventsSequence;
     remoteEventsLoading = true;
     remoteEventsError = "";
     try {
@@ -661,10 +837,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ]);
       if (ready.status === "rejected") throw ready.reason;
       const events = ready.value;
-      if (generation !== accountGeneration||loadRun!==remoteEventsSequence) return false;
+      if (generation !== accountGeneration || loadRun !== remoteEventsSequence) return false;
       state.remoteEvents = Array.isArray(events) ? events : [];
-      if (setups.status === "fulfilled") {state.remoteSetups = setups.value?.items || [];if(setups.value?.deletedEventIds?.length)forgetDeletedWorkspaces(setups.value.deletedEventIds);}
-      else remoteEventsError = "Ready matches loaded. Retry to update pending GameTime setups.";
+      if (setups.status === "fulfilled") {
+        state.remoteSetups = setups.value?.items || [];
+        if (setups.value?.deletedEventIds?.length) forgetDeletedWorkspaces(setups.value.deletedEventIds);
+      } else remoteEventsError = "Ready matches loaded. Retry to update pending GameTime setups.";
       const active = state.remoteEvents.find((event) => event.id === state.activeEventId);
       if (active && state.event?.source === "PBN") {
         state.event.eventCode = active.eventCode;
@@ -672,14 +850,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         state.event.visibility = active.visibility;
         state.event.publishedToGameTime = active.publishedToGameTime === true;
       }
-      const deleted = state.remoteSetups?.find(item => item.id === state.activeEventId && item.visibility === "DELETED");
+      const deleted = state.remoteSetups?.find((item) => item.id === state.activeEventId && item.visibility === "DELETED");
       if (deleted && state.event?.source === "PBN") {
         parkActiveWorkspace();
         clearTimeout(syncTimer);
         state.event.visibility = "DELETED";
         state.event.publishedToGameTime = false;
         state.session.active = false;
-        if (!["command-home", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "join-staff"].includes(state.route)) state.route = "command-home";
+        if (!["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "join-staff"].includes(state.route)) state.route = "command-home";
       }
       save();
       return true;
@@ -687,7 +865,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (generation === accountGeneration) remoteEventsError = error.message || "Unable to load GameTime events.";
       return false;
     } finally {
-      if (generation === accountGeneration&&loadRun===remoteEventsSequence) remoteEventsLoading = false;
+      if (generation === accountGeneration && loadRun === remoteEventsSequence) remoteEventsLoading = false;
     }
   }
   async function refreshRemoteEvents() {
@@ -696,7 +874,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!hasMemberSession(session)) return;
     const refreshed = await loadRemoteEvents(session.token);
     if (!modal.open) {
-      if (["command-home", "event-library", "scrimmage-library"].includes(state.route)) renderCommandHome();
+      if (["command-home", "all-events", "event-library", "scrimmage-library"].includes(state.route)) renderCommandHome();
       else if (state.route === "match-control") renderMatchControl();
       else if (state.route === "field-hub") renderFieldHub();
     }
@@ -716,31 +894,51 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   async function prepareControllerEntry(token) {
     const generation = accountGeneration;
     if (!await ensureControllerNda() || generation !== accountGeneration) return false;
-    controllerLoading('Loading your fields and events…',.5);
-    await Promise.all([loadRemoteEvents(token), fieldManager.load(), organizerManager.load()]);
+    controllerLoading("Loading your fields and events\u2026", 0.5);
+    await Promise.all(playerController ? [loadRemoteEvents(token)] : [loadRemoteEvents(token),fieldManager.load(),organizerManager.load()]);
+    if (playerController) {
+      state.startRole='player';
+      if (['command-home','role-choice','field-hub','event-library','all-events'].includes(state.route)) state.route='match-control';
+    }
     if (generation !== accountGeneration) return false;
-    controllerLoading('Loading your event roles…',.7);
-    await loadStaffMine();
+    if(!playerController && state.startRole==='player'){state.startRole=null;state.route='role-choice';}
+    controllerLoading("Loading your event roles\u2026", 0.7);
+    if (!playerController) await loadStaffMine();
     if (generation !== accountGeneration) return false;
     staffAuthReady = true;
-    controllerLoading('Preparing your destination…',.86);
+    controllerLoading("Preparing your destination\u2026", 0.86);
     await launchLinkReady;
+    if (!playerController && !pendingEventId && fieldManager.snapshot().hub?.owned.length && !["league","player"].includes(state.startRole)) {
+      state.startRole = "field";
+      state.route = "field-hub";
+      fullVenue = false;
+    }
     if (resumeStaffInvite()) await staffInviteOpening;
     else await resumeEventHandoff();
     if (generation !== accountGeneration) return false;
-    controllerLoading('Finishing Field Manager…',.96);
-    const image = app.querySelector('img');
+    controllerLoading("Finishing Field Manager\u2026", 0.96);
+    const image = app.querySelector("img");
     let timer;
     await Promise.race([
-      Promise.all([document.fonts?.ready, image?.decode?.().catch(() => {})]),
-      new Promise(resolve => { timer = setTimeout(resolve,8000); })
+      Promise.all([document.fonts?.ready, image?.decode?.().catch(() => {
+      })]),
+      new Promise((resolve) => {
+        timer = setTimeout(resolve, 8e3);
+      })
     ]).finally(() => clearTimeout(timer));
     return generation === accountGeneration;
   }
   async function restoreAuthSessionNow() {
+    await sessionReady;
     let saved = await readSecureSession();
     let cookieVerified = false;
-    if (isHostedController() && sessionStorage.getItem("pbn-controller-signed-out") !== "1") {
+    if (embeddedController && saved?.cookie) {
+      const shared=await authRequest('/api/game-time/web-session');
+      if (shared?.user?.id !== saved.user.id) throw Error('Your account changed. Reopen Match Controller.');
+      saved={...shared,cookie:true};
+      embeddedSession=saved;cookieVerified=true;
+    }
+    if (isHostedController() && !embeddedController && sessionStorage.getItem("pbn-controller-signed-out") !== "1") {
       try {
         const shared = await authRequest("/api/game-time/web-session");
         if (shared?.user?.id) {
@@ -779,7 +977,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const refreshWithinMs = 7 * 24 * 60 * 60 * 1e3;
       const verified = await authRequest("/api/mobile-auth/me", { method: "GET" }, saved.token);
       session = { ...saved, ...verified };
-      if (!saved.expiresAt || new Date(saved.expiresAt).getTime() - Date.now() <= refreshWithinMs) {
+      if (!embeddedController && (!saved.expiresAt || new Date(saved.expiresAt).getTime() - Date.now() <= refreshWithinMs)) {
         const refreshed = await authRequest("/api/mobile-auth/refresh", { method: "POST" }, saved.token);
         session = refreshed;
         await writeSecureSession(session);
@@ -790,14 +988,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       state.member = session.user;
       state.operator = { name: session.user.screenName || session.user.firstName || session.user.email, role: "PBN Member" };
       if (state.route === "login") state.route = "command-home";
-      if(!await prepareControllerEntry(session.token))return;
+      if (!await prepareControllerEntry(session.token)) return;
       save();
     } catch (error) {
-      loginNotice=error.message||"Couldn’t verify account access. Please sign in again.";
+      loginNotice = error.message || "Couldn\u2019t verify account access. Please sign in again.";
       await signOut(true);
       return;
     }
-    if(state.authenticated&&!ndaApproved)await prepareControllerEntry(saved.token);
+    if (state.authenticated && !ndaApproved) await prepareControllerEntry(saved.token);
   }
   function logStorageKey() {
     return state.ownerUserId ? EVENT_LOG_KEY + ":" + state.ownerUserId : EVENT_LOG_KEY;
@@ -849,22 +1047,29 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return parts.join(" and ") || "zero seconds";
   }
   function route(name) {
-    if (name !== 'training-controller') controllerTraining.stop();
-    if (state.event?.visibility === "DELETED" && !["command-home", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
+    if(playerController && ['field-hub','all-events','event-library','role-choice','leagues','league-home','staff','join-staff'].includes(name))name='match-control';
+    if(name!=="all-events")venueEventNode=null;
+    if (name !== "training-controller") controllerTraining.stop();
+    if (state.event?.visibility === "DELETED" && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
       toast("Restore this listing from Deleted listings before opening its event tools.");
       name = "command-home";
     }
     stopFrame();
     if (modal.open) modal.close();
-    if (name !== state.route) { deskFilter = "all"; managerLeagueFilter = ""; managerMatchFilter = "all"; }
+    if (name !== state.route) {
+      deskFilter = "all";
+      managerLeagueFilter = "";
+      managerMatchFilter = "all";
+    }
     state.route = name;
     save();
     render();
-    if (name === "field-hub") void fieldManager.load(true);
-    if (["field-hub", "event-library"].includes(name)) void organizerManager.load(true);
-    if (["command-home", "event-library", "scrimmage-library", "field-hub", "match-control"].includes(name)) {
+    if (!playerController && name === "field-hub") void fieldManager.load(true);
+    if (!playerController && name === "settings" && state.authMode === "member") void fieldManager.load();
+    if (!playerController && ["field-hub", "all-events", "event-library"].includes(name)) void organizerManager.load(true);
+    if (["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control"].includes(name)) {
       void refreshRemoteEvents();
-      void loadStaffMine();
+      if (!playerController) void loadStaffMine();
     }
     if (name === "staff") void loadStaffManagement();
   }
@@ -880,24 +1085,38 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return `<header class="topbar"><button class="icon-btn" data-route="${back}" aria-label="Back">&#8592;</button><h1>${escapeHtml(title)}</h1>${connectionStatusButton()}</header>`;
   }
   function page(content, active, className = "") {
-    if(startupLoading){if(!ndaGatePromise)controllerLoading();return;}
-    if(state.authenticated&&!ndaApproved){if(!ndaGatePromise)void ensureControllerNda().then(ok=>{if(ok)render();});return;}
-    const desk = state.authenticated && state.route !== "login" && !className.includes("arena-screen");
+    if (startupLoading) {
+      if (!ndaGatePromise) controllerLoading();
+      return;
+    }
+    if (state.authenticated && !ndaApproved) {
+      if (!ndaGatePromise) void ensureControllerNda().then((ok) => {
+        if (ok) render();
+      });
+      return;
+    }
+    const desk = !playerController && state.authenticated && state.route !== "login" && !className.includes("arena-screen");
+    if (playerController) {
+      content=content.replaceAll('Event overview','Match setup').replaceAll('Live Controller','Match Controller');
+    }
+    const chooser = desk && state.route === "role-choice";
     const pageDocument = app.ownerDocument;
     pageDocument.body?.classList.toggle("event-desk", desk);
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
-    const eventNavigation = desk && state.activeEventId && !["command-home", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
-    app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${learning.tourView(state.route)}${content}</section>${desk ? deskNavigation(state.route, true) : active ? nav(active) : ""}</div>`;
-    learning.afterRender(state.route);
+    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
+    app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
+    if (!playerController) learning.afterRender(state.route);
   }
   const pageDefinitions = {
     "login": renderLogin,
+    "role-choice": renderRoleChoice,
     "command-home": renderCommandHome,
+    "all-events": renderCommandHome,
     "event-library": renderCommandHome,
     "scrimmage-library": renderCommandHome,
     "field-hub": renderFieldHub,
     "match-control": renderMatchControl,
-    "learning-center": () => page(learning.hub(), 'settings', 'command-screen field-manager-screen'),
+    "learning-center": () => page(learning.hub(), "settings", "command-screen field-manager-screen"),
     "training-controller": renderControllerTraining,
     "join-staff": renderStaffJoin,
     "leagues": renderLeagues,
@@ -918,9 +1137,31 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     "settings": renderSettings
   };
   function render() {
-    if(startupLoading){if(!ndaGatePromise)controllerLoading();return;}
-    if(state.authenticated&&!ndaApproved){if(!ndaGatePromise)void ensureControllerNda().then(ok=>{if(ok)render();});return;}
+    if (startupLoading) {
+      if (!ndaGatePromise) controllerLoading();
+      return;
+    }
+    if (state.authenticated && !ndaApproved) {
+      if (!ndaGatePromise) void ensureControllerNda().then((ok) => {
+        if (ok) render();
+      });
+      return;
+    }
+    if (!playerController && state.authenticated && ndaApproved && !state.startRole && !state.session?.active && !state.controller?.activeAnchor && ["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "role-choice"].includes(state.route)) {
+      state.route = "role-choice";
+      save();
+    }
     (pageDefinitions[state.route] || renderLogin)();
+  }
+  function renderRoleChoice() {
+    if(playerController)return renderPlayerMatchControl();
+    const options = [
+      { id: "field", number: "01", eyebrow: "FIELD / VENUE OWNER", title: "Run my field", description: "Venue access, community news and events.", next: "VENUE COMMAND", icon: "home" },
+      { id: "league", number: "02", eyebrow: "LEAGUE COMMISSIONER", title: "Run my league", description: "Leagues, tournaments, seasons and series.", next: "LEAGUE COMMAND", icon: "calendar" },
+
+    ];
+    const cards = options.map((item) => '<button type="button" class="fm-role-option" data-action="select-start-role" data-start-role="' + item.id + '"><span class="fm-role-option-serial">' + item.number + '</span><span class="fm-role-option-icon">' + deskIcon(item.icon) + '</span><span class="fm-role-option-copy"><small>' + item.eyebrow + '</small><strong>' + item.title + '</strong><span>' + item.description + '</span></span><span class="fm-role-option-cta">' + item.next + ' <span aria-hidden="true">↗</span></span></button>').join("");
+    page('<div class="fm-role-intro"><h1>What are you here for?</h1><div class="fm-role-options" role="group" aria-label="Choose your Field Manager workspace">' + cards + '</div><div class="fm-role-footer"><a href="/game-time/app/controller">Run a scrimmage, challenge or practice tournament in Game Time</a><button type="button" data-action="select-start-role" data-start-role="overview" class="fm-role-browse">VIEW ALL TOOLS <span aria-hidden="true">↗</span></button></div></div>', null, 'command-screen fm-role-choice-screen');
   }
   function renderLogin() {
     startLoginMusic();
@@ -937,12 +1178,52 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     <p class="auth-switch-copy">${signIn ? "Need a free account?" : "Already have an account?"} <button data-action="toggle-auth">${signIn ? "Sign up" : "Sign in"}</button></p>
   </section></div>`, null);
   }
+  let venueEventNode=null;
+  function beginVenueEvent() {
+    const manager=fieldManager.snapshot(), field=manager.hub?.owned.find(f=>f.id===manager.selected);
+    if(!field)return;
+    const user=state.ownerUserId;
+    const editor=window.venueEventEditor.open({user,field,remoteDraft:manager.hub.eventDrafts?.[field.id],context:organizerManager.context,
+      preferredLeague:guideNode?.dataset.route && guideKey===[accountGeneration,state.member?.id,field.id].join(':')?guideNode.guideStatus().leagueId:'',profileFor:defaultRegistrationProfile,
+      leave:()=>{venueEventNode=null;route("all-events");},
+      finish:()=>{
+        if(state.ownerUserId!==user)return;
+        delete manager.hub.eventDrafts[field.id];
+        if(venueEventNode===editor)venueEventNode=null;
+        if(state.route==="all-events")renderCommandHome();
+        void fieldManager.load(true);void refreshRemoteEvents();toast("Event published to the community and map.");
+      }});
+    venueEventNode=editor;
+    route("all-events");
+  }
+  window.addEventListener("venue-compose-event",beginVenueEvent);
   function renderCommandHome() {
-    const view = state.route === "event-library" ? "events" : state.route === "scrimmage-library" ? "scrimmages" : "dashboard";
+    if(playerController)return renderPlayerMatchControl();
+    if (state.route === "all-events") {
+      const manager=fieldManager.snapshot();
+      if(venueEventNode){
+        if(app.contains(venueEventNode))return;
+        page('<div data-event-wizard></div>',"command-home","command-screen field-manager-screen");
+        app.querySelector('[data-event-wizard]')?.append(venueEventNode);
+        return;
+      }
+      const draft=manager.selected && window.venueEventEditor.read(state.ownerUserId,manager.selected,manager.hub?.eventDrafts?.[manager.selected]);
+      const localEvents=(manager.hub?.posts||[]).filter(post=>post.fieldId===manager.selected&&post.kind==='EVENT'&&post.state==='PUBLISHED'&&Date.parse(post.endsAt)>Date.now()).sort((a,b)=>String(a.startsAt).localeCompare(String(b.startsAt)));
+      const venueListings=localEvents.map(post=>'<article class="fm-post"><div><h3>'+escapeHtml(post.title)+'</h3><p>'+escapeHtml((post.eventType||'Venue event')+' · '+new Date(post.startsAt).toLocaleString())+'</p></div><a class="secondary" href="/game-time/fields/'+encodeURIComponent(post.fieldId)+'?post='+encodeURIComponent(post.id)+'">View event</a></article>').join('');
+      const fieldTools=manager.selected?organizerManager.fieldView(manager.selected):"";
+      const rows = deskItems(state, "events");
+      const content = rows.map(row => row.local ? renderSavedSession(row.id, row.workspace) : renderRemoteEventSummary(row.event)).join("");
+      const status = remoteEventsError ? escapeHtml(remoteEventsError) : remoteEventsLoading ? "Loading events…" : rows.length || localEvents.length ? "" : "No events scheduled.";
+      return page('<section class="fm-workspace"><div class="desk-page-heading"><h1>Events</h1><button type="button" class="primary" data-action="schedule-field-event">'+(draft?"Resume event draft":"Schedule an event")+'</button></div><section class="fm-panel"><p role="status">'+status+'</p>'+venueListings+content+'</section>'+(fieldTools?'<details><summary>Venue tournament tools</summary>'+fieldTools+'</details>':'')+'</section>', "command-home", "command-screen field-manager-screen");
+    }
+    if (state.route === "command-home" && state.startRole === "field" && fullVenue && guideNode?.guideStatus().complete) return route("field-hub");
+    if (state.route === "command-home" && state.startRole === "field" && renderVenueGuide()) return;
+    if(state.route==="event-library")return page(organizerManager.leaguesView(),"command-home","command-screen field-manager-screen");
+    const view = state.route === "scrimmage-library" ? "scrimmages" : "dashboard";
     if (!calendarDate(deskCalendar.selectedDate)) deskCalendar.selectedDate = initialCalendarDate(deskScheduleItems(state));
     const sameView = app.querySelector("[data-desk-view]")?.dataset.deskView === view;
     const scroll = sameView ? app.querySelector(".app-shell")?.scrollTop || 0 : 0;
-    page((view==='events'?learning.entry('league')+organizerManager.leaguesView():view==='dashboard'?learning.welcome():'')+companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter, calendar: deskCalendar, manager: fieldManager.snapshot(), leagueFilter: managerLeagueFilter }), "command-home", "command-screen");
+    page(companionHomeView({ state, staff: staffMineView, loading: remoteEventsLoading, error: remoteEventsError, eventSummary: renderRemoteEventSummary, savedSummary: renderSavedSession, listingBusy: Boolean(listingMutation), view, filter: deskFilter, calendar: deskCalendar, manager: fieldManager.snapshot(), leagueFilter: managerLeagueFilter }), "command-home", "command-screen");
     if (scroll && app.querySelector(".app-shell")) app.querySelector(".app-shell").scrollTop = scroll;
   }
   function renderSavedSession(eventId, workspace) {
@@ -1146,7 +1427,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       staffRoleRequest = null;
       if (staffCode.toUpperCase() === code && staffDay === day) staffPreview = view;
       toast("Role claimed. Work time starts with the event.");
-      void loadStaffMine();
+      if (!playerController) void loadStaffMine();
       void refreshRemoteEvents();
     } catch (error) {
       if (generation === accountGeneration) staffError = /permission|denied|location/i.test(error.message) ? "Allow Precise Location and visit the field to claim this role." : error.message;
@@ -1168,7 +1449,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       await authRequest("/api/game-time/player/staff/leave", { method: "POST", body: JSON.stringify({ shiftId }) }, session?.token);
       if (generation !== accountGeneration) return;
       if (code) staffPreview = await authRequest("/api/game-time/player/staff/join?" + new URLSearchParams({ code, day }), {}, session.token);
-      await loadStaffMine();
+      if (!playerController) await loadStaffMine();
       toast("Role finished. Earned Paintballs are in your GameTime account.");
     } catch (error) {
       if (generation === accountGeneration) staffError = error.message;
@@ -1188,7 +1469,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         if (generation === accountGeneration) {
           staffMineView = mine;
           if (!modal.open) {
-            if (["command-home", "event-library", "scrimmage-library"].includes(state.route)) renderCommandHome();
+            if (["command-home", "all-events", "event-library", "scrimmage-library"].includes(state.route)) renderCommandHome();
             else if (state.route === "match-control") renderMatchControl();
             else if (state.route === "field-hub") renderFieldHub();
           }
@@ -1242,7 +1523,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const event = state.remoteEvents.find((event2) => event2.id === eventId);
       if (!event) throw Error("This event is not ready for your Controller. Check the GameTime agreement or claim its Controller operator role.");
       pendingEventId = null;
-      await activateRemoteEvent(event, { openControl: true });
+      await activateRemoteEvent(event, { openControl: playerController });
     } catch (error) {
       if (generation === accountGeneration) toast(error.message);
     } finally {
@@ -1308,19 +1589,20 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (useLocal) queueControllerSync();
   }
   function renderDashboard() {
+    if(!controllerMatchesProduct(state.event))return renderMatchControl();
     const next = nextScheduledMatch();
-    const steps = eventSetupSteps();
+    const steps = eventSetupSteps().filter(step=>!playerController || step.route!=="staff");
     const complete = steps.filter((step) => step.done).length;
     const nextStep = steps.slice(0, 4).find((step) => !step.done);
-    const actionLabel = nextStep ? ({'event-settings':'Finish event details',teams:'Add teams & divisions','schedule-builder':'Build match schedule','master-schedule':'Review match schedule',fields:'Set up fields & pits'}[nextStep.route] || nextStep.title) : next ? 'Open next match' : 'Review match schedule';
-    const actionRoute = nextStep?.route || 'master-schedule';
-    const publication = state.event.publishedToGameTime ? 'Listed in GameTime' : 'Private event';
-    page(`${topbar("Event overview", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p><span class="event-publication">${publication}</span></div>
-    <div class="event-next-action"><span class="eyebrow">${nextStep ? 'NEXT SETUP STEP' : next ? 'READY TO PLAY' : 'SCHEDULE'}</span><h3>${nextStep ? escapeHtml(actionLabel) : next ? escapeHtml(next.left) + ' vs ' + escapeHtml(next.right) : 'No match is ready yet'}</h3><p>${nextStep ? escapeHtml(nextStep.detail) : next ? escapeHtml(next.field) + ' · ' + escapeHtml(next.time) : 'Add or review your scheduled matches to continue.'}</p><button class="primary" ${!nextStep && next ? 'data-action="run-event"' : `data-route="${actionRoute}"`}>${escapeHtml(actionLabel)} ›</button></div></section>
-    <div class="readiness-head"><div><h2>Event setup</h2><p>${complete} of ${steps.length} sections complete · staff and listing are optional</p></div></div><div class="readiness-bar" aria-hidden="true"><span style="width:${complete / steps.length * 100}%"></span></div>
-    <section class="setup-path" aria-label="Event setup checklist">${steps.map((step, index) => `<button class="setup-step ${step.done ? "done" : step === nextStep ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "✓" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>›</b></button>`).join("")}</section>
-    <details class="event-tools event-management"><summary>Listing & staff access</summary><div>${state.event.eventType === "Paintball tournament" ? `<button data-route="publishing">${state.event.publishedToGameTime ? "Manage GameTime listing" : "Publish to GameTime"}</button>` : ""}<button data-route="staff">Manage event staff</button></div>${eventCodeControl() || (state.event.source === "PBN" ? "" : '<p class="form-note">Private draft saved on this device.</p>')}${state.event.source==="PBN"?eventListingControls((state.remoteSetups||[]).find(item=>item.id===state.activeEventId), Boolean(listingMutation)||permanentDelete.busy):deleteResourceButton("LOCAL",state.activeEventId,state.event.name,permanentDelete.busy)}</details>
-    <details class="event-tools"><summary>Results & event tools</summary><div><button data-route="standings">Scores & standings</button><button data-route="playoffs">Playoffs</button><button data-route="activity">Activity log</button><button data-route="settings">Recovery & connection</button></div></details>`, "command-home", "event-command-screen");
+    const actionLabel = nextStep ? { "event-settings": "Finish event details", teams: "Add teams & divisions", "schedule-builder": "Build match schedule", "master-schedule": "Review match schedule", fields: "Set up fields & pits" }[nextStep.route] || nextStep.title : next ? "Open Match Controller" : "Review match schedule";
+    const actionRoute = nextStep?.route || "master-schedule";
+    const publication = state.event.publishedToGameTime ? "Listed in GameTime" : "Private event";
+    page(`${topbar(playerController?"Match setup":"Event Control", "command-home")}<section class="event-command-hero"><div><span class="eyebrow">${escapeHtml(state.event.date)}</span><h2>${escapeHtml(state.event.name)}</h2><p>${escapeHtml(state.event.venue)}</p><span class="event-publication">${publication}</span></div>
+  <div class="event-next-action"><span class="eyebrow">${nextStep ? "NEXT SETUP STEP" : next ? "MATCH CONTROLLER" : "SCHEDULE"}</span><h3>${nextStep ? escapeHtml(actionLabel) : next ? escapeHtml(next.left) + " vs " + escapeHtml(next.right) : "No match is ready yet"}</h3><p>${nextStep ? escapeHtml(nextStep.detail) : next ? escapeHtml(next.field) + " \xB7 " + escapeHtml(next.time) : "Add or review your scheduled matches to continue."}</p><button class="primary" ${!nextStep && next ? 'data-action="run-event"' : `data-route="${actionRoute}"`}>${escapeHtml(actionLabel)} \u203A</button></div></section>
+  <div class="readiness-head"><div><h2>Event setup</h2><p>${complete} of ${steps.length} sections complete</p></div></div><div class="readiness-bar" aria-hidden="true"><span style="width:${complete / steps.length * 100}%"></span></div>
+  <section class="setup-path" aria-label="Event setup checklist">${steps.filter(step=>!playerController || !["staff"].includes(step.route)).map((step, index) => `<button class="setup-step ${step.done ? "done" : step === nextStep ? "current" : ""}" data-route="${step.route}"><i>${step.done ? "\u2713" : index + 1}</i><span><strong>${step.title}</strong><small>${step.detail}</small></span><b>\u203A</b></button>`).join("")}</section>
+  ${playerController?"":`<details class="event-tools event-management"><summary>Listing & staff access</summary><div>${state.event.eventType === "Paintball tournament" ? `<button data-route="publishing">${state.event.publishedToGameTime ? "Manage GameTime listing" : "Publish to GameTime"}</button>` : ""}<button data-route="staff">Manage event staff</button></div>${eventCodeControl() || (state.event.source === "PBN" ? "" : '<p class="form-note">Private draft saved on this device.</p>')}${state.event.source === "PBN" ? eventListingControls((state.remoteSetups || []).find((item) => item.id === state.activeEventId), Boolean(listingMutation) || permanentDelete.busy) : deleteResourceButton("LOCAL", state.activeEventId, state.event.name, permanentDelete.busy)}</details>`}
+  <details class="event-tools"><summary>Results & event tools</summary><div><button data-route="standings">Scores & standings</button><button data-route="playoffs">Playoffs</button><button data-route="activity">Activity log</button><button data-route="settings">Recovery & connection</button></div></details>`, "command-home", "event-command-screen");
   }
   function eventSetupSteps() {
     const assignedStaff = state.staff.filter((person) => person.name !== "Unassigned").length;
@@ -1576,7 +1858,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return `<div class="list-row"><div><strong>${escapeHtml(m.left)} vs ${escapeHtml(m.right)}</strong><small>${escapeHtml(m.time)} · ${escapeHtml(m.field)}</small></div><span class="status">${escapeHtml(m.status)}</span></div>`;
   }
   function controllerEditingLocked() {
-    return Boolean(state.event?.privateShowcase && state.event?.showcaseMode === 'GAMETIME' || state.event?.coinResult || coinConfirming || state.sync.conflict || publishingEvent && state.pendingCreations?.[state.activeEventId]);
+    return !controllerMatchesProduct(state.event) || Boolean(state.event?.privateShowcase && state.event?.showcaseMode === "GAMETIME" || state.event?.coinResult || coinConfirming || state.sync.conflict || publishingEvent && state.pendingCreations?.[state.activeEventId]);
   }
   function currentDeckStyle() {
     return controllerDeckStyle(state.event?.matchTerms?.deckStyle || state.event?.deckStyle || state.session?.deckStyle, Boolean(state.controller.inactiveMatch));
@@ -1595,8 +1877,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }[controller.phase] || "Clock stopped";
   }
   function renderController() {
+    if(!controllerMatchesProduct(state.event))return renderMatchControl();
     if (!state.controller?.activeMatch) {
-      page(topbar("Live Controller", "event-dashboard") + '<section class="card empty"><h2>No match is ready</h2><p>This event has no scheduled teams yet. Add teams and build its schedule before opening the controller.</p><small>Event ID: ' + escapeHtml(state.activeEventId || state.event?.id || "") + "</small></section>", "event-dashboard");
+      page(topbar("Live Controller", "event-dashboard") + '<section class="card empty"><h2>No match is ready</h2><p>This event has no scheduled teams yet. Add teams and build its schedule before opening the controller.</p></section>', "event-dashboard");
       return;
     }
     state.controller = normalizeControllerState(state.controller);
@@ -1640,9 +1923,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         rightScore: scoreForPhysical("right", next),
         clock: state.event?.matchTerms?.mode === "RACE_TO" ? "TO " + state.event.matchTerms.raceTo : formatMs(next.gameMs)
       } : null,
+      title:"Match Controller",
+      fieldConnections:!playerController,
       phase: c.phase,
       towelEnabled: !locked && c.phase === "POINT_LIVE",
-      towelNotice: pending && c.lastTowel?.pointId===c.pointDraft?.id ? "TOWEL — "+c.lastTowel.teamName+". Referee: decide the point below." : "",
+      towelNotice: pending && c.lastTowel?.pointId === c.pointDraft?.id ? "TOWEL \u2014 " + c.lastTowel.teamName + ". Referee: decide the point below." : "",
       selectedType: kind,
       baseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED"].includes(c.phase),
       pauseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase),
@@ -1658,7 +1943,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreMinusRightEnabled: scoreEnabled && visibleScore("right") > 0,
       settled: locked,
       eventCode: state.event?.canViewEventCode === true ? state.event.eventCode || null : null,
-      syncMarkup: connectionStatusButton()+(state.event?.privateShowcase?'<div class="showcase-operator"><strong>PRIVATE SHOWCASE · '+(state.event.showcaseMode==='CONTROLLER'?'Teams simulated':state.event.showcaseMode==='GAMETIME'?'Controller simulated in GameTime':'Simulation off')+'</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>':''),
+      syncMarkup: connectionStatusButton() + (state.event?.privateShowcase ? '<div class="showcase-operator"><strong>PRIVATE SHOWCASE \xB7 ' + (state.event.showcaseMode === "CONTROLLER" ? "Teams simulated" : state.event.showcaseMode === "GAMETIME" ? "Controller simulated in GameTime" : "Simulation off") + '</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>' : ""),
       timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && Boolean((c.matchTerms || state.event.matchTerms)?.timeoutsPerTeam),
       hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
       hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms),
@@ -1891,8 +2176,24 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } catch(error) {if(generation===accountGeneration)toast(error.message || 'Could not save. Your private event is still saved.');}
     finally {if(generation===accountGeneration){publishingListing=false;save();render();}}
   }
+  function venueSettings() {
+    const manager = fieldManager.snapshot();
+    const owned = manager.hub?.owned || [];
+    const field = owned.find(item => item.id === manager.selected);
+    if (!field) return "";
+    const switcher = owned.length > 1 ? '<div class="button-row">' + owned.map(item =>
+      '<button type="button" class="secondary" data-fm-action="select" data-field-id="' + htmlText(item.id) +
+      '" aria-pressed="' + (item.id === field.id) + '">' + htmlText(item.name) + '</button>').join('') + '</div>' : '';
+    return '<section class="card"><p class="fm-kicker">Venue profile</p><h2>' + htmlText(field.name) + '</h2>' + switcher +
+      '<button type="button" class="secondary wide" data-action="venue-guide">Edit venue details</button>' +
+      '<div data-venue-brand-settings="' + htmlText(field.id) + '"></div>' +
+      fieldManager.postManagementView() +
+      '<details><summary>Venue tools</summary><button type="button" class="secondary wide" data-action="venue-tour-start">Dashboard tour</button>' +
+      '<button type="button" class="secondary wide" data-action="venue-claim-another">Manage another field</button></details></section>';
+  }
   function renderSettings() {
-    page(`${topbar("Settings", "command-home")}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>'+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
+    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
@@ -2182,18 +2483,28 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const url=fieldLinkUrls.get(linkId);if(!url)return;
     try{await navigator.clipboard.writeText(url);toast('Private device link copied.');}catch{toast('Select and copy the link shown above.');}
   }
-  async function pollFieldConnections(){
-    if(fieldPollBusy||document.hidden||state.route!=='live-controller'||!state.authenticated||state.event?.source!=='PBN'||controllerEditingLocked())return;
-    if(syncBusy||state.sync.pending||state.sync.inFlight||state.sync.error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Waiting for match sync. Phone towel controls are unavailable.';return;}
-    fieldPollBusy=true;
-    const eventId=state.activeEventId,pointKey=fieldPointKey(state.controller),generation=accountGeneration;
-    try{
-      const result=await fieldRequest({action:'POLL',deviceId:fieldOperatorDevice,pointKey,phase:state.controller.phase,matchId:state.controller.activeMatch?.id});
-      if(eventId!==state.activeEventId||pointKey!==fieldPointKey(state.controller)||generation!==accountGeneration||document.hidden||state.route!=='live-controller'||controllerEditingLocked())return;
-      if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Field devices connected. Keep Match Control open.';
-      if(result.requests?.length){const command=result.requests[0];if(command.control==='TIMEOUT')applyCaptainTimeout(command.teamId,command);else manualTowel(null,command);}
-    }catch(error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent=error.message;}
-    finally{fieldPollBusy=false;}
+  async function pollFieldConnections() {
+    if (playerController || fieldPollBusy || document.hidden || state.route !== "live-controller" || !state.authenticated || state.event?.source !== "PBN" || controllerEditingLocked()) return;
+    if (syncBusy || state.sync.pending || state.sync.inFlight || state.sync.error) {
+      if ($("#fieldConnectionStatus")) $("#fieldConnectionStatus").textContent = "Waiting for match sync. Phone towel controls are unavailable.";
+      return;
+    }
+    fieldPollBusy = true;
+    const eventId = state.activeEventId, pointKey = fieldPointKey(state.controller), generation = accountGeneration;
+    try {
+      const result = await fieldRequest({ action: "POLL", deviceId: fieldOperatorDevice, pointKey, phase: state.controller.phase, matchId: state.controller.activeMatch?.id });
+      if (eventId !== state.activeEventId || pointKey !== fieldPointKey(state.controller) || generation !== accountGeneration || document.hidden || state.route !== "live-controller" || controllerEditingLocked()) return;
+      if ($("#fieldConnectionStatus")) $("#fieldConnectionStatus").textContent = "Field devices connected. Keep Match Control open.";
+      if (result.requests?.length) {
+        const command = result.requests[0];
+        if (command.control === "TIMEOUT") applyCaptainTimeout(command.teamId, command);
+        else manualTowel(null, command);
+      }
+    } catch (error) {
+      if ($("#fieldConnectionStatus")) $("#fieldConnectionStatus").textContent = error.message;
+    } finally {
+      fieldPollBusy = false;
+    }
   }
   function base() {
     if (controllerEditingLocked()) return;
@@ -2490,26 +2801,33 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     route(state.session.active && state.controller.activeMatch ? "live-controller" : "event-dashboard");
   }
   function showNewEventSetup(preset = {}) {
+    const organizers=organizerManager.context();
+    if(!playerController && !preset.organizerId) {
+      const league=organizers.leagues[0],field=organizers.fields[0];
+      if(!league&&!field)return toast('Set up your league or verify your venue to use Event Control.');
+      preset={...preset,organizerType:league?'LEAGUE':'FIELD',organizerId:(league||field).id,competitionType:'RANKED'};
+    }
+    if(playerController)preset={organizerType:'PERSONAL',competitionType:'PRACTICE',eventScope:'ONE_OFF'};
     const date = localDateValue();
-    newEventRegistrationDraft={...defaultRegistrationProfile(date),...preset};
+    newEventRegistrationDraft = { ...defaultRegistrationProfile(date), ...preset };
     modalBody.innerHTML = `<h2>Start New Event</h2><p class="muted">Build your tournament privately. Add your existing teams, choose the rules and playing fields, then publish to GameTime only when you are ready.</p>
-    ${state.session?.active ? `<p class="muted">Creating this event pauses and saves your current session so you can return to it.</p>` : ""}
-    <div class="field-grid">
-      <div class="field"><label for="newEventName">Event name</label><input id="newEventName" maxlength="100" required placeholder="Practice day or tournament name"></div>
-      <div class="field"><label for="eventStartDate">Date</label><input id="eventStartDate" type="date" value="${date}" required></div>
-      <div class="field"><label for="newEventStartTime">First match</label><input id="newEventStartTime" type="time" value="09:00" required></div>
-      <div class="field" hidden><label for="venueRegion">Venue region</label><select id="venueRegion"><option value="">All regions</option></select></div>
-      <div class="field"><label for="eventVenue">Venue</label><select id="eventVenue" required>${optionMarkup(venueOptions("", ""), "")}</select></div>
-      <div class="field" hidden><label for="customVenue">Venue name</label><input id="customVenue" maxlength="160" disabled></div>
-      ${selectField("eventFormat", "Scoring preset", SCORING_PRESETS, "Race-to")}
-      ${selectField("eventPointLimit", "Race-to points", numberOptions(1, 7, (n) => `${n} ${n === 1 ? "point" : "points"}`), 3)}
-      ${selectField("newEventDeck", "Deck style", [["single", "Single deck"], ["split", "Split deck"]], "single")}
-      ${selectField("newEventField", "Number of playing fields", numberOptions(1, 32, (n) => `${n} fields`), 1)}
-      ${registrationFields("newEventRegistration",newEventRegistrationDraft,organizerManager.context())}
-      <div class="field setup-full"><label for="newEventTeams">Existing teams (optional) — one team per line</label><textarea id="newEventTeams" rows="6" maxlength="5184" placeholder="Team 1&#10;Team 2&#10;Team 3"></textarea></div>
-      ${selectField("newEventDraw", "Match draw", [["ROUND_ROBIN", "Round robin — every team plays every other team"], ["OPENING_ROUND", "Opening pairs — list teams in bracket order"]], "ROUND_ROBIN")}
-      ${tournamentTimingFields("newEvent")}<p class="muted setup-full">Leave teams empty to publish and collect registrations first. Opening pairs use your list order; round robin gives every team the same opponents.</p>
-    </div><div class="button-row"><button class="secondary" value="cancel" formnovalidate>CANCEL</button><button class="primary" type="button" data-action="create-local-event">CREATE EVENT</button></div>`;
+  ${state.session?.active ? `<p class="muted">Creating this event pauses and saves your current session so you can return to it.</p>` : ""}
+  <div class="field-grid">
+    <div class="field"><label for="newEventName">Event name</label><input id="newEventName" maxlength="100" required placeholder="Practice day or tournament name"></div>
+    <div class="field"><label for="eventStartDate">Date</label><input id="eventStartDate" type="date" value="${date}" required></div>
+    <div class="field"><label for="newEventStartTime">First match</label><input id="newEventStartTime" type="time" value="09:00" required></div>
+    <div class="field" hidden><label for="venueRegion">Venue region</label><select id="venueRegion"><option value="">All regions</option></select></div>
+    <div class="field"><label for="eventVenue">Venue</label><select id="eventVenue" required>${optionMarkup(venueOptions("", ""), "")}</select></div>
+    <div class="field" hidden><label for="customVenue">Venue name</label><input id="customVenue" maxlength="160" disabled></div>
+    ${selectField("eventFormat", "Scoring preset", SCORING_PRESETS, "Race-to")}
+    ${selectField("eventPointLimit", "Race-to points", numberOptions(1, 7, (n) => `${n} ${n === 1 ? "point" : "points"}`), 3)}
+    ${selectField("newEventDeck", "Deck style", [["single", "Single deck"], ["split", "Split deck"]], "single")}
+    ${selectField("newEventField", "Number of playing fields", numberOptions(1, 32, (n) => `${n} fields`), 1)}
+    ${registrationFields("newEventRegistration", newEventRegistrationDraft, organizerManager.context())}
+    <div class="field setup-full"><label for="newEventTeams">Existing teams (optional) \u2014 one team per line</label><textarea id="newEventTeams" rows="6" maxlength="5184" placeholder="Team 1&#10;Team 2&#10;Team 3"></textarea></div>
+    ${selectField("newEventDraw", "Match draw", [["ROUND_ROBIN", "Round robin \u2014 every team plays every other team"], ["OPENING_ROUND", "Opening pairs \u2014 list teams in bracket order"]], "ROUND_ROBIN")}
+    ${tournamentTimingFields("newEvent")}<p class="muted setup-full">Leave teams empty to publish and collect registrations first. Opening pairs use your list order; round robin gives every team the same opponents.</p>
+  </div><div class="button-row"><button class="secondary" value="cancel" formnovalidate>CANCEL</button><button class="primary" type="button" data-action="create-local-event">CREATE EVENT</button></div>`;
     modal.querySelector(".close").formNoValidate = true;
     modal.showModal();
     refreshVenueOptions();
@@ -2614,6 +2932,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (venue && state.authMode === "member" && modalBody.dataset.practiceOnly !== "true") void publishCurrentEvent();
   }
   function runEvent() {
+    if(!controllerMatchesProduct(state.event))return toast("Open this event in its controller workspace.");
     const eventId = state.activeEventId || state.event?.id;
     if (!eventId || eventId !== state.event?.id) return toast("This event could not be identified. Reopen it from My PBN events.");
     if (!state.schedule.length) return toast("Add teams and build a schedule before running this event.");
@@ -2827,7 +3146,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     controller.undoStack = [];
     return controller;
   }
-  async function activateRemoteEvent(selected, { openControl = true } = {}) {
+  async function activateRemoteEvent(selected, { openControl = playerController, leagueTask = "" } = {}) {
+    if(!controllerMatchesProduct(selected))return toast(playerController?'Open this organizer event in PBN Field Manager.':'Open this match in the Game Time Match Controller.');
     if (coinConfirming) return toast("Wait for the current result to finish saving, then try again.");
     const previousEventId = state.activeEventId;
     save();
@@ -2840,7 +3160,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ...stored?.event || {},
       id: eventId,
       source: "PBN",
-      eventCode: selected.canViewEventCode === true ? selected.eventCode : undefined,
+      eventCode: selected.canViewEventCode === true ? selected.eventCode : void 0,
       canViewEventCode: selected.canViewEventCode === true,
       name: String(selected.name).replace(/[<>"`]/g, ""),
       date: remoteEventDateLabel(selected),
@@ -2866,8 +3186,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (eventSettingsLocked(eventRecord)) {
       delete eventRecord.controllerSettings;
     } else if (settings) {
-      const { name, startDate, endDate, startTime, venue, format, pointLimit, matchTerms } = settings;
-      Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format, pointLimit, ...(matchTerms ? {matchTerms} : {}), date: remoteEventDateLabel(settings) });
+      const { name, startDate, endDate, startTime, venue, format: format2, pointLimit, matchTerms } = settings;
+      Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format: format2, pointLimit, ...matchTerms ? { matchTerms } : {}, date: remoteEventDateLabel(settings) });
     }
     const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
     const schedule = scheduleSource.map((match) => ({ ...match, left: String(match.left).replace(/[<>"`]/g, ""), right: String(match.right).replace(/[<>"`]/g, ""), eventId }));
@@ -2889,27 +3209,79 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const session = stored?.session?.eventId === eventId ? stored.session : { active: false, type: null, eventId, deckStyle: eventRecord.deckStyle || null };
     state.session = { ...session, label: eventRecord.name, format: eventRecord.format, pointLimit: eventRecord.pointLimit || null };
     save();
-    if (openControl && !state.sync.conflict && state.schedule.length) runEvent();
+    if (leagueTask === "setup" && !state.sync.conflict) {
+      const next = !state.fields.length ? "fields" : !state.teams.length ? "teams" : !state.schedule.length ? "schedule-builder" : "publishing";
+      route(next);
+    } else if (leagueTask === "scores") route("standings");
+    else if (openControl && !state.sync.conflict && state.schedule.length) runEvent();
     else route("event-dashboard");
   }
   document.addEventListener("click", (event) => {
-    if(event.target.closest(".pbn-nda"))return;
-    if(state.authenticated&&!ndaApproved)return;
+    if (event.target.closest(".pbn-nda")) return;
+    if (state.authenticated && !ndaApproved) return;
     if (learning.handleClick(event)) return;
     const button = event.target.closest("button");
     if (!button || button.disabled) return;
+    if(button.dataset.route==="field-hub" && guideNode?.guideStatus().complete)fullVenue=true;
+    if(button.dataset.route==="event-library" && state.route==="field-hub" && fullVenue && guideNode?.guideStatus().complete){
+      const status=guideNode.guideStatus();
+      if(!status.hasLeague)return openVenueStep("league");
+    }
     if (button.dataset.route) return route(button.dataset.route);
     if (button.dataset.clockSeconds) {
       setBreakClock(Number(button.dataset.clockSeconds) * 1e3);
       return;
     }
+    if(button.dataset.playerPath){navigateToGameTime(button.dataset.playerPath);return;}
     const action = button.dataset.action;
-    if (action === "filter-manager-league") {
-      managerLeagueFilter = button.dataset.league || ""; renderCommandHome(); return;
+    if(action==="venue-guide"){
+      if(state.route==="settings")route("field-hub");
+      return openVenueStep("profile");
+    }
+    if(action==="venue-claim-another"){
+      fieldManager.snapshot().mode="claim";
+      route("field-hub");
+      fullVenue=true;
+      renderFieldHub();
+      return;
+    }
+    if(action==="venue-events")return route("all-events");
+    if(action==="schedule-field-event"){
+      if(fieldManager.snapshot().selected)return beginVenueEvent();
+      const manager=fieldManager.snapshot(), field=manager.hub?.owned.find(f=>f.id===manager.selected);
+      const leagueId=guideNode?.guideStatus().leagueId;
+      return showNewEventSetup(leagueId?{organizerType:"LEAGUE",organizerId:leagueId}:field?{organizerType:"FIELD",organizerId:field.id}:{});
+    }
+    if(action==="venue-league")return guideNode?.guideStatus().hasLeague?route("event-library"):openVenueStep("league");
+    if(action==="venue-tour-start"){if(state.route!=="field-hub")route("field-hub");fullVenue=true;tourStep=0;renderFieldHub();return;}
+    if(action==="venue-tour-next" && tourStep<2){tourStep++;renderFieldHub();return;}
+    if(action==="venue-tour-finish"||action==="venue-tour-next"){
+      button.disabled=true;
+      const current=guideNode;
+      void current.finishTour().then(()=>{if(current===guideNode){tourStep=-1;if(state.route==="field-hub")renderFieldHub();}}).catch(error=>{button.disabled=false;toast(error.message);});return;
+    }
+    if (action === "select-start-role") {
+      fullVenue=false;
+      const destinations2 = { field: "field-hub", league: "event-library", player: "match-control", overview: "command-home" };
+      const selection = button.dataset.startRole;
+      if (!Object.prototype.hasOwnProperty.call(destinations2, selection)) return;
+      state.startRole = selection;
+      save();
+      route(destinations2[selection]);
+      return;
+    } else if (action === "filter-manager-league") {
+      managerLeagueFilter = button.dataset.league || "";
+      renderCommandHome();
+      return;
     } else if (action === "filter-manager-matches") {
-      managerMatchFilter = ["all", "tournament", "scrimmage", "challenge"].includes(button.dataset.kind) ? button.dataset.kind : "all"; renderMatchControl(); return;
+      managerMatchFilter = ["all", "tournament", "scrimmage", "challenge"].includes(button.dataset.kind) ? button.dataset.kind : "all";
+      renderMatchControl();
+      return;
     } else if (action === "demo-login") {
-      if(!ndaApproved){toast("Sign in and complete the NDA to use Controller.");return;}
+      if (!ndaApproved) {
+        toast("Sign in and complete the NDA to use Controller.");
+        return;
+      }
       state.authenticated = true;
       state.authMode = "demo";
       logAction("OFFLINE_DEMO_STARTED");
@@ -2920,7 +3292,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } else if (action === "open-remote-event") {
       const selected = (state.remoteEvents || []).find((item) => item.id === button.dataset.eventId);
       if (!selected) return toast("That PBN event is no longer available.");
-      void activateRemoteEvent(selected);
+      const leagueTask = button.dataset.leagueTask || "";
+      void activateRemoteEvent(selected, { openControl: playerController && !leagueTask, leagueTask });
     } else if (action === "desk-calendar-date" || action === "desk-calendar-today" || action === "desk-calendar-shift") {
       if (action === "desk-calendar-today") deskCalendar.selectedDate = calendarToday();
       else if (action === "desk-calendar-date" && calendarDate(button.dataset.date)) deskCalendar.selectedDate = button.dataset.date;
@@ -2942,8 +3315,23 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "publish-event") void publishCurrentEvent();
     else if (action === "publish-public-event") void publishTournamentListing();
     else if (action === "edit-tournament-draw") showTournamentDraw();
-    else if(action === "showcase-controller") void (async()=>{try{await flushControllerSync();const session=await readSecureSession();await authRequest('/api/game-time/player/community-events/'+encodeURIComponent(state.activeEventId)+'/showcase',{method:'POST',body:JSON.stringify({action:'MODE',mode:'CONTROLLER'})},session.token);await restoreControllerWorkspace(state.activeEventId,true);const stored=state.eventWorkspaces[state.activeEventId];state.controller=clone(stored.controller);state.event={...state.event,...stored.event,showcaseMode:'CONTROLLER'};state.sync=clone(stored.sync);renderController();toast('Teams simulated. You operate the controller.');}catch(error){toast(error.message);}})();
-    else if(action === "assign-captain-entries") void assignCaptainEntries();
+    else if (action === "showcase-controller") void (async () => {
+      try {
+        await flushControllerSync();
+        const session = await readSecureSession();
+        await authRequest("/api/game-time/player/community-events/" + encodeURIComponent(state.activeEventId) + "/showcase", { method: "POST", body: JSON.stringify({ action: "MODE", mode: "CONTROLLER" }) }, session.token);
+        await restoreControllerWorkspace(state.activeEventId, true);
+        const stored = state.eventWorkspaces[state.activeEventId];
+        state.controller = clone(stored.controller);
+        state.event = { ...state.event, ...stored.event, showcaseMode: "CONTROLLER" };
+        state.sync = clone(stored.sync);
+        renderController();
+        toast("Teams simulated. You operate the controller.");
+      } catch (error) {
+        toast(error.message);
+      }
+    })();
+    else if (action === "assign-captain-entries") void assignCaptainEntries();
     else if (action === "load-registered-teams") void loadRegisteredTeams();
     else if (action === "save-tournament-draw") saveTournamentDraw();
     else if (action === "retry-sync") void retryControllerSync();
@@ -2991,24 +3379,27 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       renderMasterSchedule();
     } else if (action === "start-break") startBreak();
     else if (action === "team-timeout") {
-      const match=state.controller.activeMatch;
-      applyCaptainTimeout(button.dataset.side==='left'?match?.leftPhysicalTeamId:match?.rightPhysicalTeamId);
+      const match = state.controller.activeMatch;
+      applyCaptainTimeout(button.dataset.side === "left" ? match?.leftPhysicalTeamId : match?.rightPhysicalTeamId);
     } else if (action === "pause") pauseClock();
     else if (action === "base") base();
     else if (action === "manual-towel") manualTowel(button.dataset.side);
-    else if (action === "field-connections") void showFieldConnections();
-    else if (action === "create-field-link") void createFieldLink(button.dataset.role,button.dataset.teamId);
+    else if (action === "field-connections" && !playerController) void showFieldConnections();
+    else if (action === "create-field-link") void createFieldLink(button.dataset.role, button.dataset.teamId);
     else if (action === "revoke-field-link") void revokeFieldLink(button.dataset.linkId);
     else if (action === "copy-field-link") void copyFieldLink(button.dataset.linkId);
     else if (action === "point-type") choosePointType(button.dataset.kind);
     else if (action === "team-timeouts") showControllerTools();
     else if (action === "add-registration-division" || action === "remove-registration-division") {
-      const profile=readRegistrationFields('publicationRegistration',state.event.registrationProfile || {},organizerManager.context());
-      if(action === 'add-registration-division') { if(profile.divisions.length>=16)return toast('An event can have up to 16 divisions.');profile.divisions.push(newRegistrationDivision('Division '+(profile.divisions.length+1),state.event.startDate)); }
-      else profile.divisions=profile.divisions.filter(d=>d.id!==button.dataset.division);
-      state.event.registrationProfile=profile;save();renderPublishing();
-    }
-    else if (action === "save-event-details") void savePublication();
+      const profile = readRegistrationFields("publicationRegistration", state.event.registrationProfile || {}, organizerManager.context());
+      if (action === "add-registration-division") {
+        if (profile.divisions.length >= 16) return toast("An event can have up to 16 divisions.");
+        profile.divisions.push(newRegistrationDivision("Division " + (profile.divisions.length + 1), state.event.startDate));
+      } else profile.divisions = profile.divisions.filter((d) => d.id !== button.dataset.division);
+      state.event.registrationProfile = profile;
+      save();
+      renderPublishing();
+    } else if (action === "save-event-details") void savePublication();
     else if (action === "remove-event-layout") void savePublication(false, button.dataset.layout);
     else if (action === "event-tools") showControllerTools();
     else if (action === "confirm-coin-result") {
@@ -3111,9 +3502,18 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   });
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden) {
-      if(state.authenticated){void ensureControllerNda().then(ok=>{if(ok){staffAuthReady=true;render();void refreshRemoteEvents();}});return;}
+      if (state.authenticated) {
+        void ensureControllerNda().then((ok) => {
+          if (ok) {
+            staffAuthReady = true;
+            render();
+            void refreshRemoteEvents();
+          }
+        });
+        return;
+      }
       void refreshRemoteEvents();
-      void loadStaffMine();
+      if (!playerController) void loadStaffMine();
       queueControllerSync();
       if (state.route === "staff") void loadStaffManagement(staffManagement?.selectedDay);
       if (state.route === "join-staff" && staffPreview && !staffBusy) void lookupStaffEvent(staffCode, staffDay);

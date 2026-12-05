@@ -55,7 +55,7 @@ test('Controller holds its loading clock until event and staff reads finish',asy
  assert.match(h.window.document.body.textContent,/Loading your event roles/);
  assert.equal(h.window.document.querySelector('[data-action="open-new-event"]'),null);
  staff.resolve(response({active:null}));await h.ready;await settle();
- assert.ok(h.window.document.querySelector('[data-action="open-new-event"]'));assert.equal(h.window.document.querySelector('.pbn-access-loading'),null);
+ assert.ok(h.window.document.querySelector('[data-desk-view="dashboard"]'));assert.equal(h.window.document.querySelector('.pbn-access-loading'),null);
 });
 
 

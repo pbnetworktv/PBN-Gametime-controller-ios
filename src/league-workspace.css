@@ -1,0 +1,16 @@
+.fm-leagues[hidden],.fm-leagues:has(.lw)>.desk-page-heading,.fm-leagues:has(.lw)>article,.screen:has(.fm-leagues:not([hidden]) .lw)>.desk-overview{display:none}
+.fm-leagues.lw-settings>article.lw-current{display:block}
+.fm-leagues.lw-settings>article.lw-current .fm-program-actions,.fm-leagues.lw-settings>article.lw-current .fm-program-list{display:none}
+.lw{max-width:860px;margin:auto;color:#152b41;background:#f4f7fa;border-radius:12px;overflow:hidden}
+.lw-banner{display:flex;gap:14px;align-items:end;min-height:116px;padding:20px;color:white;background:linear-gradient(0deg,#091c31f5,#10274055),url('https://www.pbnetwork.tv/field-board-scenes/v1/tournament-airball.webp') center 49%/cover}
+.lw-banner img{max-width:76px;max-height:70px;object-fit:contain}
+.lw-banner h1{color:white;margin:4px 0 0;font-size:clamp(22px,6vw,32px)}
+.lw-switch,.lw-heading,.lw-actions,.lw-filters,.lw nav{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.lw-switch,.lw-heading{justify-content:space-between}.lw-switch,.lw nav{background:white;padding:8px 12px}
+.lw button,.lw select,.lw input{min-height:42px;color:#182d43;background:white;border:1px solid #bfccd5;border-radius:8px;padding:7px 12px;font:inherit}
+.lw button{font-weight:700;cursor:pointer}.lw button.primary,.lw button.selected{background:#daefba;border-color:#9fc75e;color:#15340b}
+.lw nav{flex-wrap:nowrap;border-block:1px solid #dce2e7;gap:0}.lw nav button{flex:1;padding:4px 0;font-size:clamp(12px,3.3vw,16px);border:0;border-bottom:3px solid transparent;border-radius:0}.lw nav button.selected{border-color:#8fc830;background:white}
+.lw-body{padding:14px}.lw-card,.lw-row{background:white;border:1px solid #cdd7df;border-radius:9px;padding:14px;margin:10px 0}
+.lw-card h3{font-size:1.35rem;margin:5px 0}.lw-card p,.lw-row p{margin:6px 0 12px}.lw-body small,.lw-row small{display:block;color:#506477}
+.lw label{display:grid;gap:4px;margin:6px 0}.lw-switch label{display:flex;align-items:center;min-width:0}.lw-switch select{max-width:48vw}
+.lw code{overflow-wrap:anywhere}.lw [role=status]:not(:empty){padding:10px}.lw summary{cursor:pointer}.lw-fee{display:block;color:#1e5261}

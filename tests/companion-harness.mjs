@@ -5,6 +5,7 @@ import { JSDOM, VirtualConsole } from "jsdom";
 const root = new URL("../", import.meta.url);
 const source = await readFile(new URL("src/app.js", root), "utf8");
 const html = await readFile(new URL("src/index.html", root), "utf8");
+const venueScripts = await Promise.all(['venue-media.js','venue-event.js'].map(name => readFile(new URL('src/'+name,root),'utf8')));
 const hooks = `window.__controller = {
   get state() { return state; }, save, publishCurrentEvent, flushControllerSync,
   restoreControllerWorkspace, activateRemoteEvent, selectMemberWorkspace, logAction,
@@ -32,13 +33,16 @@ export const settle = async () => { for (let index = 0; index < 15; index++) awa
 export const deferred = () => { let resolve; const promise = new Promise(done => { resolve = done; }); return { promise, resolve }; };
 export const response = (data, status = 200) => ({ status, data: JSON.stringify({ data }) });
 
-export async function controllerHarness(handler = () => undefined, {waitForReady=true} = {}) {
+export async function controllerHarness(handler = () => undefined, {waitForReady=true, startRole='league',liveBoard=false} = {}) {
   const errors = [];
   const console = new VirtualConsole();
   console.on("jsdomError", error => errors.push(error.message));
   const dom = new JSDOM(html, { url: "https://controller-test.example.invalid/", runScripts: "outside-only", pretendToBeVisual: true, virtualConsole: console });
   const window = dom.window;
   window.structuredClone = structuredClone;
+  Object.assign(window,{Headers,Response,Request,TextEncoder,TextDecoder});
+  window.HTMLElement.prototype.scrollIntoView = () => {};
+
   window.HTMLDialogElement.prototype.showModal = function () { this.open = true; };
   window.HTMLDialogElement.prototype.close = function () { this.open = false; };
   window.requestAnimationFrame = () => 1;
@@ -46,11 +50,12 @@ export async function controllerHarness(handler = () => undefined, {waitForReady
   window.fetch = () => { throw Error("Native requests must use CapacitorHttp."); };
   const requests = [], locationRequests = [];
   const session = { token: "local-test-token", expiresAt: "2099-01-01T00:00:00Z", user: { id: "operator-a", screenName: "Operator A", email: "operator@example.invalid" } };
+  if (startRole) window.localStorage.setItem("pbn_game_time_controller_v3:"+session.user.id, JSON.stringify({version:3, ownerUserId:session.user.id,startRole, route:"command-home",activeEventId:null,event:{id:"",source:"local",name:"Choose an event",status:"Draft"}}));
   window.__qa = {
     session,
     location: async options => { locationRequests.push(options); return { coords: { latitude: 38, longitude: -90, accuracy: 5 }, timestamp: Date.now() }; },
     request: async options => {
-      const request = { ...options, path: new URL(options.url).pathname, body: options.data ? JSON.parse(options.data) : undefined };
+      const request = { ...options, path: new URL(options.url).pathname, body: typeof options.data === "string" ? JSON.parse(options.data) : options.data };
       requests.push(request);
       const answer = await handler(request);
       if (answer) return answer;
@@ -65,13 +70,17 @@ export async function controllerHarness(handler = () => undefined, {waitForReady
       throw Error("Unexpected native request: " + request.path);
     }
   };
+  for (const script of venueScripts) window.eval(script);
   window.eval(compiled.outputFiles[0].text);
+  if (liveBoard) {
+    for (const name of ['community-feed.js','venue-board.js']) window.eval(await readFile(new URL('src/'+name,root),'utf8'));
+  }
   const api = window.__controller;
   const ready=api.ready(); if(waitForReady)await ready; await settle();
   const local = (id = "local-scrimmage-test") => {
     const state = api.state;
     state.activeEventId = id;
-    state.event = { id, source: "local", name: "Alpha vs Bravo", venue: "Test Field", fieldId: "test-field", eventType: "Paintball scrimmage", startDate: "2026-11-22", endDate: "2026-11-22", startTime: "09:00", format: "Race-to", pointLimit: 3, deckStyle: "SINGLE", status: "Local" };
+    state.event = { id, source: "local", controllerProduct:"FIELD_MANAGER", name: "Alpha vs Bravo", venue: "Test Field", fieldId: "test-field", eventType: "Paintball scrimmage", startDate: "2026-11-22", endDate: "2026-11-22", startTime: "09:00", format: "Race-to", pointLimit: 3, deckStyle: "SINGLE", status: "Local" };
     state.teams = ["Alpha", "Bravo"];
     state.fields = [{ id: "f1", name: "Field 1", pitLeft: "Pit 1", pitRight: "Pit 2" }];
     state.divisions = []; state.staff = []; state.standings = [];

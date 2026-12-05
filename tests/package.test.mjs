@@ -144,7 +144,7 @@ test("signed-in members can open their shared PBN events", () => {
   assert.match(app, /remoteEventDateLabel/);
   assert.match(app, /function refreshRemoteEvents/);
   assert.match(app, /visibilitychange/);
-  assert.match(app, /"command-home", "event-library", "scrimmage-library"/);
+  assert.match(app, /"command-home", "all-events", "event-library", "scrimmage-library"/);
 });
 
 test("shared PBN events use their unique event ID and never inherit demo teams", () => {

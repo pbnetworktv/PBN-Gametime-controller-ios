@@ -206,13 +206,16 @@ test("staff views escape names, preserve dated days and disable occupied roles",
 
 
 
+const leagueSetup = req => req.path.endsWith('/organizers') ? response({leagues:[{id:'demo-league',name:'Test league'}],fields:[],programs:[]}) : undefined;
+async function openTournament(h){
+  h.api.route('event-library'); await settle();
+  h.window.document.querySelector('[data-org-action="event"]').click(); await settle();
+  const type=h.window.document.querySelector('#newEventRegistration-competitionType');
+  type.value='PRACTICE';type.dispatchEvent(new h.window.Event('change',{bubbles:true}));
+}
 test('commissioner imports a private tournament without publishing it', async t => {
-  const harness=await controllerHarness();t.after(harness.close);
-  harness.api.route('command-home');
-  const doc=harness.window.document;
-  assert.ok(doc.querySelector('a[href$="/game-time/app/scrimmages"]'));
-  assert.equal(doc.querySelector('[data-action="open-challenge"]'),null);
-  doc.querySelector('[data-action="open-new-event"]').click();
+  const harness=await controllerHarness(leagueSetup);t.after(harness.close);
+  const doc=harness.window.document;await openTournament(harness);
   for(const [id,value] of Object.entries({newEventName:'Private Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventTeams:'Alpha\nBravo\nCharlie\nDelta',newEventField:'2'}))doc.getElementById(id).value=value;
   const venue=doc.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
   assert.equal(doc.getElementById('newEventRegistration-competitionType').value,'PRACTICE');doc.querySelector('[data-action="create-local-event"]').click();await settle();
@@ -256,8 +259,8 @@ test('saved Controller accounts cannot load matches or resume a deep link before
 });
 
 test('registration-first tournament retains timing rules and initializes a match from them', async t => {
- const h=await controllerHarness();t.after(h.close);const d=h.window.document;
- h.api.route('command-home');d.querySelector('[data-action="open-new-event"]').click();
+ const h=await controllerHarness(leagueSetup);t.after(h.close);const d=h.window.document;
+ await openTournament(h);
  for(const [id,value] of Object.entries({newEventName:'Registration Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventMatchMinutes:'12',newEventBreakSeconds:'90',newEventBetweenMatchesSeconds:'240',newEventTimeoutSeconds:'45',newEventTimeoutsPerTeam:'2'}))d.getElementById(id).value=value;
  const venue=d.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
  assert.equal(d.getElementById('newEventRegistration-competitionType').value,'PRACTICE');d.querySelector('[data-action="create-local-event"]').click();await settle();

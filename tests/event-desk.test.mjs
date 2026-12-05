@@ -32,25 +32,25 @@ test("Event Desk filters actual public listings and keeps account collections na
   doc.querySelector('[data-route="event-library"]').click(); await settle();
   assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Leagues");
   assert.deepEqual(visibleIds(doc).sort(), []);
-  doc.querySelector('[data-route="scrimmage-library"]').click(); await settle();
-  assert.deepEqual(visibleIds(doc), ["ready-match"]);
+  doc.querySelector('[data-route="match-control"]').click(); await settle();
+  assert.ok(!visibleIds(doc).includes("ready-match"));assert.ok(doc.querySelector('[data-event-id="local-cup"]'));
   assert.equal(doc.querySelector('[aria-current="page"]').dataset.route, "match-control");
   assert.ok(h.requests.every(request => request.method === "GET"));
   assert.deepEqual(h.errors, []);
 });
 
 test("Event Desk opens creation and resumes an unchanged live match", async t => {
-  const h = await controllerHarness(request => request.path.endsWith("/fields") ? response([]) : undefined); t.after(h.close);
+  const h = await controllerHarness(request => request.path.endsWith("/organizers") ? response({fields:[],leagues:[{id:"test-league",name:"Test league"}],programs:[]}) : undefined); t.after(h.close);
   const state = h.local("active-match"), before = structuredClone(state.controller);
   h.api.route("command-home"); await settle();
   const doc = h.window.document;
   assert.equal(doc.body.classList.contains("event-desk"), true);
-  doc.querySelector('[data-action="open-new-event"]').click();
+  h.api.route('event-library'); await settle();doc.querySelector('[data-org-action="event"]').click();
   await settle();
   assert.equal(doc.querySelector("dialog").open, true);
   assert.ok(doc.querySelector("#newEventName"));
   doc.querySelector("dialog").close();
-  doc.querySelector('.desk-resume [data-route="live-controller"]').click();
+  h.api.route('match-control'); doc.querySelector('[data-action="resume-saved-session"]').click();
   assert.ok(doc.querySelector(".arena-controller"));
   assert.equal(doc.body.classList.contains("event-desk"), false);
   assert.equal(state.controller.activeMatch.leftScore, before.activeMatch.leftScore);

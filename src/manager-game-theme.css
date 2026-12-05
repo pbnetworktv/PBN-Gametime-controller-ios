@@ -1,0 +1,412 @@
+/*
+ * Field Manager WEB visual system.
+ *
+ * This file is loaded only by the website's Field Manager HTML, after the
+ * legacy Event Desk styles. It intentionally does not modify the iOS source
+ * or the arena's live scoring screen.
+ *
+ * Design reference: the existing dark green/teal role-selection screen.
+ */
+
+body.event-desk {
+  --fm-ink: #eff8f6;
+  --fm-muted: #b0c6cf;
+  --fm-faint: #86a9b3;
+  --fm-green: #b8f57b;
+  --fm-line: #315a61;
+  --fm-panel: #102a38;
+  --fm-panel-2: #0c202e;
+  --bg: #06131e;
+  --panel: #102a38;
+  --panel2: #153343;
+  --line: #315a61;
+  --purple: #b8f57b;
+  --purple2: #82d83f;
+  --text: #eff8f6;
+  --muted: #b0c6cf;
+  color: var(--fm-ink);
+  background: #06131e;
+  color-scheme: dark;
+}
+body.event-desk .app-shell {
+  overflow-x: clip;
+  overscroll-behavior-x: none;
+  background: #06131e;
+}
+.event-desk .event-desk-shell {
+  min-width: 0;
+  background:
+    radial-gradient(ellipse at 85% 2%, #1e6d7450, transparent 44%),
+    radial-gradient(ellipse at 0% 88%, #4d8b5d24, transparent 50%),
+    linear-gradient(145deg, #06141e 0%, #0c2733 52%, #071722 100%);
+}
+.event-desk .event-desk-screen:not(.fm-role-choice-screen) {
+  min-width: 0;
+  color: var(--fm-ink);
+  background: transparent;
+}
+.event-desk .desk-header {
+  border-bottom: 1px solid #44616e78;
+  background: #0b1e34;
+  box-shadow: 0 8px 24px #030c1473;
+}
+.event-desk .desk-header-inner { color: #edf7f5; }
+.event-desk .desk-header .desk-controller-word { color: #e8f4ef; }
+.event-desk .desk-account {
+  border-color: #789aa67d;
+  background: #193445;
+  color: #eaf6ef;
+}
+.event-desk .desk-account:hover { border-color: var(--fm-green); }
+.event-desk .desk-desktop-nav button { color: #bdd0d5; }
+.event-desk .desk-desktop-nav button.active { color: #d6ffb3; }
+.event-desk .desk-desktop-nav button.active::after { background: var(--fm-green); }
+.event-desk .fm-role-change {
+  border-color: #8aaa9380;
+  background: #153845;
+  color: #d2ffac;
+}
+
+/* App typography and management titles. */
+.event-desk :is(.desk-page-heading h1, .desk-section-heading h2, .desk-sidebar h2, .fm-leagues h1) {
+  color: #f6fcf8;
+  text-shadow: 0 2px 14px #0006;
+}
+.event-desk .desk-page-heading h1 {
+  font-size: clamp(32px, 5vw, 43px);
+  line-height: 1.04;
+}
+.event-desk :is(.desk-page-heading p, .desk-next p, .fm-section-note,
+  .fm-pending > p, .fm-pending article p, .fm-field-event p) {
+  color: var(--fm-muted);
+}
+.event-desk :is(.fm-kicker, .learning-kicker) {
+  color: var(--fm-green);
+  font-size: 11px;
+  font-weight: 850;
+  letter-spacing: .14em;
+}
+.event-desk .fm-match-type { color: #a5d9b4; }
+
+/* A compact page heading: refresh is a utility, not a full-width hero button. */
+.event-desk .fm-workspace > .desk-page-heading,
+.event-desk .fm-leagues > .desk-page-heading,
+.event-desk .event-desk-screen > .desk-page-heading:has([data-fm-action="refresh"]) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 12px;
+  margin: 0 0 22px;
+}
+.event-desk .fm-workspace > .desk-page-heading > div,
+.event-desk .fm-leagues > .desk-page-heading > div { min-width: 0; }
+.event-desk .desk-page-heading > [data-fm-action="refresh"] {
+  width: auto;
+  min-width: 0;
+  align-self: end;
+  padding: 9px 12px;
+  font-size: 12px;
+}
+.event-desk .fm-workspace > .desk-page-heading p { max-width: 580px; }
+
+/* All management surfaces use the same game-console material. */
+.event-desk :is(.fm-panel, .desk-next, .desk-connection, .learning-welcome,
+  .desk-record, .desk-agenda-record, .event-command-hero, .staff-current,
+  .staff-role, .setup-pending, .setup-roster,
+  .card, .menu-card, .list-row, .event-tools, .setup-step) {
+  border: 1px solid var(--fm-line);
+  border-radius: 14px;
+  background: linear-gradient(150deg, #153443f2, #0c2130f5 82%);
+  color: var(--fm-ink);
+  box-shadow: inset 0 1px 0 #ffffff12, 0 12px 24px #00000024;
+}
+.event-desk .fm-panel {
+  position: relative;
+  overflow-wrap: anywhere;
+  margin-block: 16px;
+  padding: clamp(18px, 3.8vw, 27px);
+}
+.event-desk .fm-panel h2,
+.event-desk .event-command-hero h2,
+.event-desk .screen:not(.arena-screen) .topbar h1 {
+  color: #f5fff7;
+  line-height: 1.13;
+}
+.event-desk :is(.fm-panel h3, .desk-next h2, .desk-event-name strong,
+  .desk-empty h3, .staff-current h3, .setup-pending h3, .fm-field-event strong) { color: #f4fcf8; }
+.event-desk :is(.fm-panel p, .fm-panel small, .desk-empty p, .desk-incoming p,
+  .desk-incoming small, .staff-role small, .setup-pending p,
+  .setup-pending small, .event-publication, .readiness-head p,
+  .learning-welcome p, .learning-guide p) { color: var(--fm-muted); }
+.event-desk .fm-panel .fm-section-note { color: var(--fm-muted); }
+
+/* The first venue-claim card should feel like a game setup screen. */
+.event-desk .fm-onboarding {
+  max-width: none;
+  margin-top: 12px;
+  border-color: #82c86577;
+  background:
+    radial-gradient(ellipse at 100% 0%, #a9ef621f, transparent 47%),
+    linear-gradient(135deg, #1a3c43 0%, #102c37 47%, #0b2130 100%);
+  box-shadow: inset 4px 0 0 #b4f276, 0 16px 32px #010b1240;
+}
+.event-desk .fm-onboarding h2 {
+  max-width: 650px;
+  color: #f8fff4;
+  font-size: clamp(27px, 4vw, 34px);
+  text-transform: uppercase;
+}
+.event-desk .fm-onboarding > p { max-width: 650px; }
+.event-desk .fm-onboarding > .fm-kicker { color: #c5f792; }
+.event-desk .fm-publish-review,
+.event-desk .fm-organizer-form { border-top: 3px solid var(--fm-green); }
+
+/* High-contrast controls: neon primary, dark secondary. */
+.event-desk :is(.primary, .auth-submit) {
+  border: 1px solid #aff46d;
+  border-radius: 10px;
+  background: linear-gradient(125deg, #b8f76c, #89dd22);
+  color: #0a2018;
+  font-weight: 800;
+  box-shadow: 0 4px 18px #a1eb4a20;
+}
+.event-desk .primary:hover { border-color: #d6ffab; background: #c0fc7b; }
+.event-desk :is(.secondary, .desk-navy-button) {
+  border: 1px solid #5c838b;
+  border-radius: 10px;
+  background: #152f3e;
+  color: #ecf7f2;
+}
+.event-desk :is(.secondary, .desk-navy-button):hover {
+  border-color: #a3d58b;
+  background: #204352;
+  color: #fff;
+}
+.event-desk .danger { border-color: #d17b83; background: #502831; color: #ffe1dd; }
+.event-desk .danger:hover { background: #683039; }
+.event-desk .desk-refresh {
+  color: #d1e8df;
+  border: 1px solid #4a7880;
+  border-radius: 9px;
+  padding-inline: 12px;
+  background: #173545;
+}
+.event-desk .desk-refresh:hover { background: #204756; }
+.event-desk .fm-text-button, .event-desk .desk-text-link,
+.event-desk .learning-entry a { color: #c8f99d; }
+
+/* Venue selection and its verification / post workflow. */
+.event-desk .fm-field-cards > button,
+.event-desk .fm-league-options button,
+.event-desk .fm-dashboard-tools > button {
+  border: 1px solid #365f66;
+  border-radius: 12px;
+  background: #122e3d;
+  color: #edf8f2;
+}
+.event-desk .fm-field-cards > button:hover,
+.event-desk .fm-league-options button:hover,
+.event-desk .fm-dashboard-tools > button:hover { border-color: #9dd66f; background: #1a4050; }
+.event-desk .fm-field-cards > button[aria-pressed="true"],
+.event-desk .fm-league-options button[aria-pressed="true"] {
+  border-color: #a9ed78;
+  background: #234539;
+  box-shadow: inset 3px 0 #b7f47e;
+}
+.event-desk .fm-field-cards button :is(small, span > span),
+.event-desk .fm-league-options span,
+.event-desk .fm-dashboard-tools small { color: #b0cbd0; }
+.event-desk .fm-field-cards button small { color: #c3f397; }
+.event-desk .fm-tool-symbol { color: #a4ed87; }
+.event-desk .fm-field-mark { border: 1px solid #77b76f; background: #1c4a48; color: #d5ffb5; }
+.event-desk :is(.fm-post, .fm-claim-status, .fm-field-event, .fm-program-list article, .fm-pending article) { border-color: #3b6068; }
+.event-desk .fm-status {
+  border: 1px solid #547a64;
+  background: #264a40;
+  color: #cbf39c;
+}
+.event-desk .fm-notice {
+  border: 1px solid #70b58b;
+  border-radius: 10px;
+  background: #173e33;
+  color: #d5ffdc;
+}
+.event-desk .fm-pending { border-color: #3b6068; }
+.event-desk .fm-id-label { color: #b7d4d8; }
+.event-desk .fm-league-id {
+  border: 1px solid #517681;
+  background: #091e2a;
+  color: #edfff6;
+}
+
+/* Real input fields remain readable; color alone never communicates status. */
+.event-desk .fm-form label,
+.event-desk :is(.field label, .setup-fields legend) { color: #d7e8e7; }
+.event-desk .fm-form :is(input, select, textarea),
+.event-desk :is(.field input, .field select, .setup-full textarea,
+  #modal input, #modal select, #modal textarea) {
+  border: 1px solid #557d87;
+  border-radius: 9px;
+  background: #081d2c;
+  color: #f2fff8;
+  color-scheme: dark;
+}
+.event-desk :is(input, select, textarea)::placeholder { color: #9baeb8; }
+.event-desk :is(input, select, textarea):focus-visible {
+  border-color: #baf58c;
+  outline: 2px solid #baf58c;
+  outline-offset: 2px;
+}
+.event-desk :is(input, select, textarea) option { background: #0b2533; color: #f4fff9; }
+
+/* League, event and match workspaces inherit the same chrome. */
+.event-desk .desk-record, .event-desk .desk-agenda-record {
+  border-left: 3px solid #a6ef79;
+  background: #102b38;
+}
+.event-desk .desk-event-row {
+  border-radius: 10px;
+  background: transparent;
+  color: #f3faf6;
+}
+.event-desk .desk-event-row:hover { background: #193e4b; }
+.event-desk .desk-event-row .desk-date {
+  background: #244352;
+  color: #eaffcd;
+}
+.event-desk .desk-date { color: #dffbd0; }
+.event-desk .desk-date svg { color: #b8e5be; }
+.event-desk .desk-event-name > small { color: #b0cad1; }
+.event-desk .desk-record .listing-controls { border-top: 1px solid #2f545c; }
+.event-desk .desk-list-head,
+.event-desk .desk-record,
+.event-desk .desk-sidebar,
+.event-desk .desk-sidebar-section,
+.event-desk .desk-event-nav { border-color: #355c66; }
+.event-desk .desk-row-label { color: #b8f18a; }
+.event-desk .desk-badge {
+  border: 1px solid #557b8a;
+  background: #244454;
+  color: #dbe9ef;
+}
+.event-desk .desk-badge.published { border-color: #618c58; background: #274b3f; color: #c5fa9a; }
+.event-desk .desk-badge.pending { background: #314351; color: #dce8f2; }
+.event-desk .desk-badge.unlisted { background: #52432a; color: #fff0bc; }
+.event-desk .desk-filters button,
+.event-desk .desk-event-nav button {
+  border: 1px solid #496a76;
+  border-radius: 8px;
+  background: #122d3e;
+  color: #d8e8eb;
+}
+.event-desk .desk-filters button[aria-pressed="true"],
+.event-desk .desk-event-nav button[aria-current] {
+  border-color: #b0f57d;
+  background: #29453e;
+  color: #d7ffa9;
+}
+.event-desk .desk-next.desk-resume {
+  border-color: #4e8d70;
+  background: linear-gradient(120deg, #183d43, #0b2636);
+}
+.event-desk .desk-resume h2 { color: #fff; }
+.event-desk .desk-resume > div > span > small { color: #bce9d7; }
+.event-desk .desk-resume .desk-navy-button { color: #cbfc96; border-left-color: #659378; }
+.event-desk .desk-tools > :is(button, a) { color: #edf8f2; }
+.event-desk .desk-tools svg { color: #a8e18a; }
+.event-desk .desk-tools small,
+.event-desk .desk-connection p { color: #b2cbd0; }
+.event-desk .desk-connection { background: #173b3b; }
+.event-desk .desk-connection > svg { color: #a3f38c; }
+.event-desk .desk-connection.needs-update { background: #493a29; }
+.event-desk .desk-connection.needs-update > svg { color: #ffe1a2; }
+.event-desk .desk-view-switch { border-color: #365c66; background: #0c2534; }
+.event-desk .desk-view-switch button { color: #c9dadd; }
+.event-desk .desk-view-switch button[aria-pressed="true"] { background: #2a5846; color: #e4ffcf; }
+.event-desk .desk-month select { color: #e5f6f0; background-color: transparent; }
+.event-desk .desk-day-navigation button { color: #c7dfe1; }
+.event-desk .desk-day-navigation button:hover { background: #1c4250; }
+.event-desk .desk-days button { border-color: #365c65; background: #183543; color: #d9e9e4; }
+.event-desk .desk-days button[aria-pressed="true"] { border-color: #d3ff97; background: #b7f47a; color: #10241e; }
+.event-desk .desk-days button[aria-current="date"]:not([aria-pressed="true"]) { border-color: #b7ee8b; }
+.event-desk .desk-agenda-heading :is(h3, span),
+.event-desk .desk-agenda-empty strong { color: #c8dfe0; }
+.event-desk .desk-agenda-empty { border-color: #426c76; color: #bbd0d6; }
+
+/* Guidance, guided tours and modal tools live in the same visual system. */
+.event-desk .learning-entry { color: #b5cad1; }
+.event-desk .learning-welcome {
+  border-color: #547e5e;
+  background: linear-gradient(110deg, #173e3d, #102939);
+  color: #eff8f3;
+}
+.event-desk .learning-guide h2 { color: #f3fff6; }
+.event-desk .learning-tour { border-color: #7ca666; background: #113539; }
+.event-desk .learning-tour :is(h2, p) { color: #edf9f1; }
+.event-desk .learning-tour .secondary { background: #1a4350; color: #eaffdb; border-color: #71928b; }
+.event-desk .learning-target { outline-color: #b2f380 !important; }
+.event-desk .modal-card { border-color: #486d78; background: #102a39; color: #eff9f4; }
+.event-desk .modal-card :is(h2, h3) { color: #f6fff9; }
+.event-desk .modal-card .close,
+.event-desk .clock-options button,
+.event-desk .clock-default { border-color: #4f7581; background: #1b3b4b; color: #e9f7f3; }
+.event-desk .form-error, .event-desk .desk-error {
+  border: 1px solid #b86974;
+  background: #49252b;
+  color: #ffccd2;
+}
+.event-desk .companion-notice, .event-desk .companion-sync {
+  border-color: #b58b48;
+  background: #3b3425;
+  color: #ffe7ad;
+}
+.event-desk .companion-sync.saved { border-color: #719f73; background: #213f35; color: #d1f4be; }
+.event-desk .status { border-color: #63818a; background: #244251; color: #d8e6ee; }
+.event-desk .status.good { border-color: #76a675; background: #1e493c; color: #c7f9ac; }
+.event-desk .status.warn { border-color: #b79b62; background: #4a3829; color: #ffe2ac; }
+.event-desk :is(.setup-step, .setup-step.current) { border-color: #426c74; background: #142f3b; color: #f3f9f8; }
+.event-desk .setup-step.current { border-color: #b0e789; background: #23463d; }
+.event-desk .setup-step i { border-color: #426773; background: #213f4c; color: #d6e6e9; }
+.event-desk .setup-step.done i { border-color: #82be72; background: #2c5139; color: #d5ffbe; }
+.event-desk :is(.setup-step small, .readiness-head p, .setup-step b, .event-tools summary) { color: #c2d6d6; }
+.event-desk .event-tools button { border-color: #496c75; background: #1b3c48; color: #e1f1ea; }
+
+/* Sticky navigation stays app-like, with no light bar between screens. */
+.event-desk .desk-bottom-nav {
+  border-top: 1px solid #3c6470;
+  background: #0a202fef;
+  box-shadow: 0 -8px 24px #0005;
+  backdrop-filter: blur(18px);
+}
+.event-desk .desk-bottom-nav button { color: #b2ccd2; }
+.event-desk .desk-bottom-nav button.active { color: #c0f68d; }
+.event-desk .desk-bottom-nav button.active::after { background: #b8f779; }
+.event-desk :is(button, a, input, select, textarea, summary):focus-visible { outline-color: #c4fa91; }
+
+/* Small screens: prevent website-like full-width utility buttons and
+   preserve comfortable touch targets without horizontal movement. */
+@media (max-width: 700px) {
+  .event-desk .event-desk-screen:not(.fm-role-choice-screen) {
+    padding: 20px 16px calc(96px + env(safe-area-inset-bottom));
+  }
+  .event-desk .fm-workspace > .desk-page-heading,
+  .event-desk .fm-leagues > .desk-page-heading { gap: 8px; }
+  .event-desk .fm-workspace > .desk-page-heading h1 { font-size: clamp(27px, 7vw, 35px); }
+  .event-desk .fm-workspace > .desk-page-heading p { font-size: 13px; line-height: 1.4; }
+  .event-desk .fm-workspace > .desk-page-heading .secondary { font-size: 11px; }
+  .event-desk .fm-onboarding { padding: 22px 19px; }
+  .event-desk .fm-onboarding h2 { font-size: 27px; }
+  .event-desk .fm-panel { margin-block: 13px; }
+  .event-desk .desk-tools > :is(button, a):not(.desk-text-link) {
+    border: 1px solid #476c75;
+    background: #12313f;
+  }
+  .event-desk .fm-program-actions > button { flex: 1 1 135px; }
+  .event-desk .fm-section-head > button { flex: none; }
+  .event-desk .desk-sidebar { border-top-color: #3b6870; }
+  .event-desk .desk-bottom-nav button.active { color: #c0f68d; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .event-desk :is(.fm-field-cards button, .fm-dashboard-tools button,
+    .desk-event-row, .primary, .secondary) { transition: none; }
+}
