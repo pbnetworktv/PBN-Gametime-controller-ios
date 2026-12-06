@@ -33,3 +33,13 @@ test('remote event workspace sends its agreed revision and initializes the agree
  assert.match(app,/agreementRevision: state\.event\?\.agreementRevision/);
  assert.match(app,/state\.controller = applyMatchTerms\(c,\s*state\.event\.matchTerms\)/);
 });
+
+test("mercy rule validates optional positive integers and applies to score difference",async()=>{
+ const {parseMercyRuleLead,mercyRuleLead,mercyRuleReached}=await import("../src/controller-rules.js");
+ const e={source:"PBN",eventType:"Paintball tournament",matchTerms:{mercyRuleLead:4}};
+ assert.equal(parseMercyRuleLead(""),null);assert.equal(parseMercyRuleLead("4"),4);
+ for(const bad of ["0","-1","3.5","abc","1001"])assert.throws(()=>parseMercyRuleLead(bad));
+ assert.equal(mercyRuleReached({leftScore:5,rightScore:2},e),false);assert.equal(mercyRuleReached({leftScore:6,rightScore:2},e),true);assert.equal(mercyRuleReached({leftScore:2,rightScore:6},e),true);
+ assert.equal(mercyRuleReached({leftScore:6,rightScore:2},{...e,matchTerms:{mercyRuleLead:null}}),false);
+ assert.equal(mercyRuleLead({...e,eventType:"Paintball scrimmage",agreementRevision:2}),null);
+});

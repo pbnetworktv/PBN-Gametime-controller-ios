@@ -32,3 +32,15 @@ test('Base, choose fixed pit, Reverse and No point resolve directly',async()=>{
  click('[data-action="base"]');click('[data-kind="none"]');assert.equal(s.controller.activeMatch.rightScore,1);assert.equal(s.controller.activeMatch.leftScore,0);assert.equal(s.controller.pointHistory.length,2);
  }finally{h.close();}
 });
+
+test('mercy rule ends the match through normal point approval and restores on undo',async()=>{
+ const h=await controllerHarness();try{
+ const s=h.local();s.event.matchTerms={mode:'TIMED',matchMinutes:10,breakSeconds:120,timeoutSeconds:60,timeoutsPerTeam:1,mercyRuleLead:4};s.controller.activeMatch.leftScore=5;s.controller.activeMatch.rightScore=2;
+ s.controller.phase='POINT_LIVE';s.controller.activeAnchor={kind:'game',startedAt:Date.now(),startingMs:550000};h.api.route('live-controller');
+ const click=selector=>h.window.document.querySelector(selector).click();
+ click('[data-action="base"]');click('[data-action="select-point-team"][data-side="left"]');click('[data-kind="approve"]');
+ assert.equal(s.controller.phase,'MATCH_COMPLETE');assert.equal(s.controller.activeMatch.leftScore,6);assert.equal(s.controller.activeMatch.rightScore,2);assert.equal(s.controller.activeMatch.finishReason,'MERCY_RULE');assert.equal(s.controller.activeAnchor,null);assert.ok(s.controller.gameMs>540000);
+ assert.match(h.window.document.querySelector('.arena-result').textContent,/Mercy rule/);
+ click('[data-action="undo"]');assert.equal(s.controller.activeMatch.leftScore,5);assert.equal(s.controller.activeMatch.finishReason,undefined);
+ }finally{h.close();}
+});
