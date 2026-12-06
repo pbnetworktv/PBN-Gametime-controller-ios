@@ -47,8 +47,8 @@ function teamMarkup(side, active, view) {
   return `<section class="arena-team arena-team-${side}" aria-label="${escape(pit)}, ${escape(name)}">
     <div class="arena-pit"><i aria-hidden="true"></i><span>${escape(pit)}</span></div>
     <h3 class="arena-team-name${longName ? " arena-team-name-long" : ""}" title="${escape(name)}">${escape(name)}</h3>
-    <strong class="arena-score" aria-label="${escape(name)} score ${escape(score)}">${escape(score)}</strong>
-    <div class="arena-score-controls">${left ? button("minus") + button("plus") : button("plus") + button("minus")}</div>
+    <strong class="arena-score"${Number(score)>=100 ? " data-long-score" : ""} aria-label="${escape(name)} score ${escape(score)}">${escape(score)}</strong>
+    <div class="arena-score-controls">${button("minus") + button("plus")}</div>
   </section>`;
 }
 
@@ -62,6 +62,20 @@ export function renderControllerView(view) {
   const selectedType = ["approve", "reverse", "none"].includes(view.selectedType) ? view.selectedType : null;
   const breakEditable = view.breakEditable !== false && !view.settled;
   const types = [["approve", "Approve"], ["reverse", "Reverse"], ["none", "No points"]];
+  const reviewing = view.phase === "POINT_STOPPED_WAITING_DECISION";
+  const changes = ["left", "right"].flatMap(side => {
+    const delta = (active[side+"Preview"] ?? active[side+"Score"]) - active[side+"Score"];
+    return delta ? [escape(active[side+"Name"]) + " " + (delta > 0 ? "+" : "") + delta] : [];
+  });
+  const hasPreview = selectedType === "none" || changes.length > 0;
+  function pitCalls(side) {
+    const name = escape(active[side+"Name"]);
+    const left = active[side+"Timeouts"] ?? 0;
+    return `<div class="arena-pit-actions"><strong>${name}</strong>
+      ${view.hasTimeouts ? `<button type="button" class="arena-button arena-pit-timeout" data-action="team-timeout" data-side="${side}" aria-label="${name} timeout"${disabled(view.timeoutEnabled && left > 0 && !view.settled)}>Timeout<small>${escape(left)} left</small></button>` : ""}
+      <button type="button" class="arena-button arena-towel" data-action="manual-towel" data-side="${side}" aria-label="Concede point for ${name}"${disabled(view.towelEnabled && !view.settled)}>Concede point</button>
+    </div>`;
+  }
   const headerAction = view.eventCode ? `<button type="button" class="arena-event-code" data-action="copy-event-code" aria-label="Copy event code ${escape(view.eventCode)}"><small>Event code</small><strong>${escape(view.eventCode)}</strong></button>` : `<button type="button" class="arena-header-undo" data-action="undo" aria-label="Undo last controller action"${disabled(canUndo)}>${icon("undo")}</button>`;
   return `<div class="arena-controller${view.inactive ? " arena-split" : " arena-single"}${view.completionMarkup ? " arena-complete" : ""}" data-controller-phase="${escape(view.phase)}">
   <div class="arena-atmosphere" aria-hidden="true"><i class="arena-bunker arena-bunker-one"></i><i class="arena-bunker arena-bunker-two"></i><i class="arena-bunker arena-bunker-three"></i><i class="arena-bunker arena-bunker-four"></i></div>
@@ -71,27 +85,29 @@ export function renderControllerView(view) {
     <div class="arena-active-heading"><h2>${escape(active.label || "Game 1")}</h2><span>${view.settled ? "Final" : "Active"}</span></div>
     <div class="arena-scoreboard${view.sideSwapFading ? " is-swapping" : ""}">${teamMarkup("left", active, view)}<div class="arena-clock-stack">
       <span class="arena-clock-label">Game time</span>
-      <strong id="gameClock" class="arena-game-clock">${escape(active.gameClock)}</strong>
-      <div class="arena-break-stack"><span>Break</span><button type="button" id="breakClock" class="arena-break-clock${view.breakWarning ? " warning" : ""}" data-action="set-break" aria-label="Set break clock, ${escape(active.breakClock)}"${disabled(breakEditable)}>${escape(active.breakClock)}</button></div>
-      <p class="arena-clock-status" role="status">${escape(active.status || "Clock stopped")}</p>
+      <strong id="gameClock" class="arena-game-clock${active.gameClock==="Untimed" ? " untimed" : ""}">${escape(active.gameClock)}</strong>
+      <div class="arena-break-stack"><span>${["POINT_LIVE","GAME_PAUSED","POINT_STOPPED_WAITING_DECISION"].includes(view.phase) ? "Next break" : "Break"}</span><button type="button" id="breakClock" class="arena-break-clock${view.breakWarning ? " warning" : ""}" data-action="set-break" aria-label="Set break clock, ${escape(active.breakClock)}"${disabled(breakEditable)}>${escape(active.breakClock)}</button></div>
+      ${active.raceTo ? `<small class="arena-race">Race to ${escape(active.raceTo)}</small>` : ""}
     </div>
     ${teamMarkup("right", active, view)}</div>
+    <p class="arena-clock-status" role="status">${escape(active.status || "Clock stopped")}</p>
     <div class="arena-clock-controls">
       <button type="button" class="arena-button arena-clock-button" data-action="base"${disabled(view.baseEnabled && !view.settled)}>Base</button>
       <button type="button" class="arena-button arena-clock-button" data-action="pause"${disabled(view.pauseEnabled && !view.settled)}>${icon(view.paused ? "play" : "pause")}<span>${view.paused ? "Resume" : "Pause"}</span></button>
     </div>
-    <div class="arena-towel-controls" role="group" aria-label="Operator towel controls">${["left", "right"].map((side) => `<button type="button" class="arena-button arena-towel" data-action="manual-towel" data-side="${side}"${disabled(view.towelEnabled && !view.settled)}>Towel \xB7 ${escape(side === "left" ? active.leftName : active.rightName)}</button>`).join("")}</div>
+    <div class="arena-towel-controls" role="group" aria-label="Pit controls">${pitCalls("left")}${pitCalls("right")}</div>
     ${view.towelNotice ? `<p class="arena-towel-notice" role="alert">${escape(view.towelNotice)}</p>` : ""}
     ${view.fieldConnections===false?"":'<button type="button" class="arena-button arena-connections" data-action="field-connections">Pit screens & GameTime controls</button>'}
-    ${view.hasTimeouts ? `<button type="button" class="arena-button arena-timeout" data-action="team-timeouts"${disabled(view.timeoutEnabled && !view.settled)}>Team timeout</button>` : ""}
     <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled)}>${label}</button>`).join("")}</div></div>
 
+    ${reviewing ? `<div class="arena-review" role="status"><strong>${selectedType === "none" ? "No score change" : changes.length ? "Pending: " + changes.join(" · ") : selectedType ? "Adjust the score under the team." : "Choose a point decision."}</strong>
+      ${hasPreview ? `<span>If confirmed: ${escape(active.leftName)} ${escape(active.leftPreview ?? active.leftScore)} · ${escape(active.rightName)} ${escape(active.rightPreview ?? active.rightScore)}</span>` : ""}</div>` : ""}
     ${view.completionMarkup ? `<section class="arena-completion" aria-label="Match result">${view.completionMarkup}</section>` : ""}
-    <button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>${escape(view.startBreakLabel || "Start break")}</span></button>
+    <button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>${escape(view.startBreakLabel || (reviewing ? "Confirm point" : "Start"))}</span></button>
   </section>
   <footer class="arena-footer${view.hasEventTools ? " arena-footer-with-tools" : ""}">
     <button type="button" class="arena-footer-button arena-undo" data-action="undo"${disabled(canUndo)}>${icon("undo")}<span>Undo last action</span></button>
-    ${view.hasEventTools ? `<button type="button" class="arena-footer-button arena-tools" data-action="event-tools" aria-label="Event tools, schedule and match rules">${icon("tools")}<span>Event</span></button>` : ""}
+    ${view.hasEventTools ? `<button type="button" class="arena-footer-button arena-tools" data-action="event-tools" aria-label="Event tools, schedule and match rules">${icon("tools")}<span>Event tools</span></button>` : ""}
     <button type="button" class="arena-footer-button arena-home" data-route="command-home">${icon("home")}<span>Home</span></button>
   </footer>
 </div>`;

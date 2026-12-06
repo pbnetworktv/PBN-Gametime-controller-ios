@@ -4,22 +4,22 @@ import { htmlText as h } from './companion-view.js';
 
 const format = ms => { const seconds = Math.ceil(Math.max(0, ms) / 1000); return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'); };
 const lessons = [
-  ['start', 'Start your practice break', 'Tap Start break. This test uses a three-second break so you can learn quickly. The game clock begins automatically when the break reaches zero.', '[data-action="start-break"]'],
+  ['start', 'Start your practice break', 'Tap Start. This test uses a three-second break so you can learn quickly. The game clock begins automatically when the break reaches zero.', '[data-action="start-break"]'],
   ['countdown', 'The break starts the point', 'Watch the break count down, or tap Start test point now. In a real match, use the break duration agreed for that event.', '#breakClock'],
   ['pause', 'Pause the game', 'Tap Pause to stop the game clock. Pausing does not award a point.', '[data-action="pause"]'],
   ['resume', 'Resume play', 'Tap Resume. The game clock continues from the time you paused it.', '[data-action="pause"]'],
   ['base', 'A team reaches the base', 'Tap Base to stop the clock and open the point decision. Base alone does not change either score.', '[data-action="base"]'],
   ['approve', 'Choose the decision', 'Tap Approve for a successful point. Next you will choose which team receives it.', '[data-action="point-type"][data-kind="approve"]'],
   ['award', 'Award the correct team', 'Tap + beside the team that earned the point. This is a preview until you commit the decision.', '[data-action="score-plus"]'],
-  ['commit', 'Commit the point', 'Tap Start break to save the decision and start the next break. The point stays with the team when the teams change ends.', '[data-action="start-break"]'],
+  ['commit', 'Commit the point', 'Tap Confirm point to save the decision and start the next break. The point stays with the team when the teams change ends.', '[data-action="start-break"]'],
   ['sides', 'Teams change ends', 'Notice that the team names swapped pits and the point followed its team. Check the team name before changing a score.', '.arena-scoreboard'],
   ['base-none', 'Try a point with no score', 'When the next point is live, tap Base again. You can skip this short test countdown with Start test point now.', '[data-action="base"]'],
   ['none', 'Record No points', 'Tap No points. This keeps both scores the same and the teams stay in their current pits.', '[data-action="point-type"][data-kind="none"]'],
-  ['commit-none', 'Save the no-point decision', 'Tap Start break to record No points and continue. No team receives a point and the teams do not change ends.', '[data-action="start-break"]'],
+  ['commit-none', 'Save the no-point decision', 'Tap Confirm point to record No points and continue. No team receives a point and the teams do not change ends.', '[data-action="start-break"]'],
   ['undo', 'Undo a mistaken action', 'Tap Undo last action. This returns to the pending decision so you can correct it.', '[data-action="undo"]'],
   ['reverse', 'Try a reversed decision', 'Tap Reverse to change this pending decision. Use the score controls to apply the correction before committing it.', '[data-action="point-type"][data-kind="reverse"]'],
   ['adjust', 'Preview a correction', 'Tap + for either team to try a correction. In a real match, set the correct team scores before committing.', '[data-action="score-plus"]'],
-  ['commit-reverse', 'Save the correction', 'Tap Start break to commit the reversed decision. Undo is available if a decision needs correcting.', '[data-action="start-break"]'],
+  ['commit-reverse', 'Save the correction', 'Tap Confirm point to commit the reversed decision. Undo is available if a decision needs correcting.', '[data-action="start-break"]'],
   ['done', 'You are ready to practice', 'You have used the clocks, Base, all three point decisions, team scoring and Undo. Keep practicing, replay the guide or return to your saved workspace.', null]
 ];
 
@@ -62,7 +62,7 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
     const score = side => previewPointScore(c, side), edited = Object.values(c.pointDraft?.deltas || {}).some(value => value !== 0);
     const lesson = lessons[step];
     const view = {
-      active: { label: 'Blue Squad vs Red Squad · race to 3', leftName: match.leftPhysicalTeam, rightName: match.rightPhysicalTeam, leftScore: score('left'), rightScore: score('right'), pitLeft: 'Pit 1', pitRight: 'Pit 2', gameClock: format(c.gameMs), breakClock: format(c.breakMs), status: ({READY:'Ready to practice',POINT_LIVE:'Game playing',GAME_PAUSED:'Game paused',BREAK_RUNNING:'Break running',BREAK_PAUSED:'Break paused',POINT_STOPPED_WAITING_DECISION:'Choose a point decision',MATCH_COMPLETE:'Practice match complete'})[c.phase] },
+      active: { label: 'Blue Squad vs Red Squad · race to 3', leftName: match.leftPhysicalTeam, rightName: match.rightPhysicalTeam, leftScore: match.leftPhysicalTeamId===match.leftTeamId?match.leftScore:match.rightScore, rightScore: match.rightPhysicalTeamId===match.leftTeamId?match.leftScore:match.rightScore, leftPreview: score('left'), rightPreview: score('right'), raceTo: 3, pitLeft: 'Pit 1', pitRight: 'Pit 2', gameClock: format(c.gameMs), breakClock: format(c.breakMs), status: ({READY:'Ready to practice',POINT_LIVE:'Game playing',GAME_PAUSED:'Game paused',BREAK_RUNNING:'Break running',BREAK_PAUSED:'Break paused',POINT_STOPPED_WAITING_DECISION:'Choose a point decision',MATCH_COMPLETE:'Practice match complete'})[c.phase] },
       phase: c.phase, selectedType: c.pointDraft?.kind, baseEnabled: ['POINT_LIVE','GAME_PAUSED'].includes(c.phase), pauseEnabled: ['POINT_LIVE','GAME_PAUSED','BREAK_RUNNING','BREAK_PAUSED'].includes(c.phase), paused: c.phase.endsWith('PAUSED'), scoreEnabled: editable, scoreMinusLeftEnabled: editable && score('left') > 0, scoreMinusRightEnabled: editable && score('right') > 0, typeEnabled: pending, startBreakEnabled: c.phase === 'READY' || pending && (c.pointDraft?.kind === 'none' || edited), undoEnabled: c.undoStack.length > 0, breakEditable: false, breakWarning: isFinalBreakCountdown(c.breakMs), hasEventTools: false,
       completionMarkup: c.phase === 'MATCH_COMPLETE' ? '<h3>Practice match complete</h3><p>Restart this test scrimmage to try again.</p>' : ''
     };
