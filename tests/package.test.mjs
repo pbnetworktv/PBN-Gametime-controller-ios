@@ -22,18 +22,15 @@ test("authoritative anchors drive break and game clocks", () => {
   assert.match(app, /GAME_CLOCK_AUTO_STARTED/);
 });
 
-test("the controller exposes one Base, one Pause and one point-type selector", () => {
-  const html = liveView();
-  for (const action of ["base", "pause", "start-break"]) {
-    assert.equal((html.match(new RegExp('data-action="' + action + '"', "g")) || []).length, 1);
-  }
-  assert.equal((html.match(/data-action="point-type"/g) || []).length, 3);
-  assert.equal((html.match(/data-action="score-(?:plus|minus)"/g) || []).length, 4);
-  assert.match(html, /No points/);
-  assert.match(html, /Undo last action/);
-  assert.doesNotMatch(html, /LEFT BASE|RIGHT BASE|AWARD POINT/);
+test("Base exposes two team selectors and three decisions, without an extra confirmation",()=>{
+  const html=liveView({selectedTeam:null});
+  for(const action of ["base","pause"])assert.equal((html.match(new RegExp('data-action="'+action+'"',"g"))||[]).length,1);
+  assert.equal((html.match(/data-action="select-point-team"/g)||[]).length,2);
+  assert.equal((html.match(/data-action="point-type"/g)||[]).length,3);
+  assert.doesNotMatch(html,/data-action="start-break"/);assert.doesNotMatch(html,/data-action="score-(?:plus|minus)"/);
+  assert.match(html,/data-kind="approve" aria-pressed="true" disabled/);
+  assert.match(html,/data-kind="none" aria-pressed="false">No point/);
 });
-
 test("break clock supports announcements, countdown cues, and separate default mode", () => {
   assert.match(app, /spokenDuration/);
   assert.match(app, /speak\("Game started"\)/);
@@ -108,17 +105,13 @@ test("scrimmages support explicit single and split deck behavior", () => {
   assert.match(app, /rightPhysicalTeamId/);
 });
 
-test("point types stay distinct and score controls identify the team in each physical pit", () => {
-  const html = liveView({ selectedType: "reverse" });
-  assert.match(html, /data-kind="reverse" aria-pressed="true"/);
-  assert.match(html, /data-kind="approve" aria-pressed="false"/);
-  assert.match(html, /data-side="left" aria-label="Add one point to ALPHA, Pit 1"/);
-  assert.match(html, /data-side="right" aria-label="Subtract one point from BRAVO, Pit 2"/);
-  const swapped = liveView({ active: { ...active, leftName: "BRAVO", rightName: "ALPHA", leftScore: 1, rightScore: 2 } });
-  assert.match(swapped, /data-side="left" aria-label="Add one point to BRAVO, Pit 1"/);
-  assert.match(swapped, /data-side="right" aria-label="Add one point to ALPHA, Pit 2"/);
+test("selecting a team enables Approve and Reverse without moving pits",()=>{
+ const html=liveView({selectedTeam:"left",active:{...active,leftStartingEnd:"right",rightStartingEnd:"left"}});
+ assert.match(html,/data-action="select-point-team" data-side="left" aria-pressed="true"/);
+ assert.match(html,/Starting end: right/);assert.match(html,/Starting end: left/);
+ assert.match(html,/data-kind="reverse" aria-pressed="false">Reverse/);
+ assert.match(html,/Award 1 point to ALPHA/);
 });
-
 test("member sessions persist securely across app launches", () => {
   assert.match(app, /capacitor-secure-storage/);
   assert.match(app, /SecureStorage\.setItem/);

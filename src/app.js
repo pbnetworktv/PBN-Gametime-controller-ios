@@ -8,7 +8,7 @@ import { PBNControllerAudio } from "@pbnetwork/controller-audio";
 import { staffInviteFromLink, staffInviteLink } from "./staff-invite.js";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { controllerDeckStyle,raceToComplete,applyMatchTerms,useTeamTimeout } from "./controller-rules.js";
-import { beginPointDraft, normalizePointDraft, selectPointType, adjustPointScore, previewPointScore, commitPointDraft } from "./point-flow.js";
+import { beginPointDraft, normalizePointDraft, selectPointType, adjustPointScore, previewPointScore, commitPointDraft, resolveSelectedPoint, startingEnd } from "./point-flow.js";
 import {towelPoint, captainTimeout, fieldPointKey} from "./towel-flow.js";
 import { renderControllerView, isFinalBreakCountdown } from "./controller-view.js";
 import { createControllerAudio, isAudioCancellation } from "./controller-audio.js";
@@ -1876,6 +1876,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       MATCH_COMPLETE: "Match complete"
     }[controller.phase] || "Clock stopped";
   }
+  let pointSelection = null;
   function renderController() {
     if(!controllerMatchesProduct(state.event))return renderMatchControl();
     if (!state.controller?.activeMatch) {
@@ -1888,11 +1889,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const match = c.activeMatch;
     const pending = c.phase === "POINT_STOPPED_WAITING_DECISION";
     const locked = controllerEditingLocked();
+    if(!pending || pointSelection?.id !== c.pointDraft?.id) pointSelection = null;
     const kind = c.pointDraft?.kind;
-    const edited = Object.values(c.pointDraft?.deltas || {}).some((value) => value !== 0);
-    const readyPoint = pending && !c.pointDraftError && (kind === "none" || (kind === "approve" || kind === "reverse") && edited);
     const correcting = ["READY", "BREAK_PAUSED", "GAME_PAUSED", "MATCH_COMPLETE"].includes(c.phase);
-    const scoreEnabled = !locked && !c.pointDraftError && (correcting || pending && (kind === "approve" || kind === "reverse"));
+    const scoreEnabled = !locked && !c.pointDraftError && correcting;
     const visibleScore = (side) => {
       try {
         return previewPointScore(c, side);
@@ -1908,14 +1908,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const view = {
       active: {
         label: "Game " + match.gameNumber,
-        leftName: match.leftPhysicalTeam,
-        rightName: match.rightPhysicalTeam,
-        leftScore: scoreForPhysical("left"),
-        leftPreview: visibleScore("left"),
-        leftTimeouts: timeoutsLeft(match.leftPhysicalTeamId),
-        rightScore: scoreForPhysical("right"),
-        rightPreview: visibleScore("right"),
-        rightTimeouts: timeoutsLeft(match.rightPhysicalTeamId),
+        leftName: match.leftTeam,
+        rightName: match.rightTeam,
+        leftScore: match.leftScore,
+        leftStartingEnd: startingEnd(match,"left"),
+        leftTimeouts: timeoutsLeft(match.leftTeamId),
+        rightScore: match.rightScore,
+        rightStartingEnd: startingEnd(match,"right"),
+        rightTimeouts: timeoutsLeft(match.rightTeamId),
         pitLeft: field?.pitLeft || "Pit 1",
         pitRight: field?.pitRight || "Pit 2",
         gameClock: raceTo && !c.regulationClock ? "Untimed" : formatMs(c.gameMs),
@@ -1925,10 +1925,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       },
       inactive: next ? {
         label: "Game " + next.gameNumber,
-        leftName: next.leftPhysicalTeam,
-        rightName: next.rightPhysicalTeam,
-        leftScore: scoreForPhysical("left", next),
-        rightScore: scoreForPhysical("right", next),
+        leftName: next.leftTeam,
+        rightName: next.rightTeam,
+        leftScore: next.leftScore,
+        rightScore: next.rightScore,
         clock: raceTo && !c.regulationClock ? "Untimed" : formatMs(next.gameMs)
       } : null,
       title:playerController ? "Match Controller" : "Event Controller",
@@ -1937,18 +1937,19 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       towelEnabled: !locked && c.phase === "POINT_LIVE",
       towelNotice: pending && c.lastTowel?.pointId === c.pointDraft?.id ? "TOWEL \u2014 " + c.lastTowel.teamName + ". Referee: decide the point below." : "",
       selectedType: kind,
+      selectedTeam: pointSelection?.side || null,
       baseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED"].includes(c.phase),
       pauseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase),
       paused: c.phase === "GAME_PAUSED" || c.phase === "BREAK_PAUSED",
       scoreEnabled,
       typeEnabled: !locked && pending && !c.pointDraftError,
-      startBreakEnabled: !locked && (c.phase === "READY" || readyPoint),
-      startBreakLabel: pending ? "Confirm point" : "Start",
+      startBreakEnabled: !locked && c.phase === "READY",
+      startBreakLabel: "Start",
       undoEnabled: !locked && c.undoStack.length > 0,
       breakEditable: !locked && !(state.event?.coinChallenge && c.phase === "MATCH_COMPLETE"),
       breakWarning: isFinalBreakCountdown(c.breakMs),
-      scoreMinusLeftEnabled: scoreEnabled && visibleScore("left") > 0,
-      scoreMinusRightEnabled: scoreEnabled && visibleScore("right") > 0,
+      scoreMinusLeftEnabled: scoreEnabled && match.leftScore > 0,
+      scoreMinusRightEnabled: scoreEnabled && match.rightScore > 0,
       settled: locked,
       eventCode: state.event?.canViewEventCode === true ? state.event.eventCode || null : null,
       syncMarkup: connectionStatusButton() + (state.event?.privateShowcase ? '<div class="showcase-operator"><strong>PRIVATE SHOWCASE \xB7 ' + (state.event.showcaseMode === "CONTROLLER" ? "Teams simulated" : state.event.showcaseMode === "GAMETIME" ? "Controller simulated in GameTime" : "Simulation off") + '</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>' : ""),
@@ -1968,7 +1969,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const result = state.event?.coinResult;
     const controls = !state.event?.coinChallenge ? `<p>${state.event.source !== "PBN" ? "Final score saved on this device." : state.sync.error || state.sync.pending ? "Final score is saved on this device and waiting to reach GameTime." : "Final score saved to GameTime."}</p>` : result === "SETTLED" ? "<p>Official result saved. Paintballs settled.</p>" : result === "REVIEW" ? "<p>Official result saved. Awaiting review.</p>" : `<button type="button" class="primary wide" data-action="confirm-coin-result"${coinConfirming || state.sync.conflict ? " disabled" : ""}>${coinConfirming ? "Confirming." : "Confirm final score"}</button>`;
     const next = nextScheduledMatch();
-    return `<section class="arena-result"><h3>Match complete</h3><p>Final score ${scoreForPhysical("left")} - ${scoreForPhysical("right")}</p>${controls}${next && !state.event.coinChallenge ? `<button type="button" class="primary wide" data-action="next-match">NEXT: ${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</button>` : ""}<a class="companion-return" href="https://www.pbnetwork.tv/game-time">BACK TO GAMETIME</a></section>`;
+    return `<section class="arena-result"><h3>Match complete</h3><p>Final score ${state.controller.activeMatch.leftScore} - ${state.controller.activeMatch.rightScore}</p>${controls}${next && !state.event.coinChallenge ? `<button type="button" class="primary wide" data-action="next-match">NEXT: ${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</button>` : ""}<a class="companion-return" href="https://www.pbnetwork.tv/game-time">BACK TO GAMETIME</a></section>`;
   }
   function showControllerTools() {
     const c = state.controller;
@@ -2430,7 +2431,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const teamId=request?.teamId ?? (side==='left'?m?.leftPhysicalTeamId:side==='right'?m?.rightPhysicalTeamId:null);
     if(request&&(request.matchId!==m?.id||request.pointKey!==fieldPointKey(c)))return;
     try{
-      const next=towelPoint(c,teamId,c.activeAnchor?anchoredRemaining(c.activeAnchor):c.gameMs,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR',awardPoint:request?.awardPoint===true});
+      const next=towelPoint(c,teamId,c.activeAnchor?anchoredRemaining(c.activeAnchor):c.gameMs,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR',awardPoint:true});
       stopControllerAudio();snapshotController();next.undoStack=c.undoStack;state.controller=next;
       logAction("TOWEL", { ...next.lastTowel, gameMs: next.gameMs });
       if (next.phase === "POINT_CONFIRMED") {
@@ -2486,7 +2487,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       await flushControllerSync();
       if(state.sync.pending||state.sync.inFlight||state.sync.error||state.sync.conflict)throw Error('Save the latest match successfully before creating a connection.');
       const result=await fieldRequest({action:'CREATE',role,teamId});
-      const url=new URL('/game-time-controller/field-screen.html',authApiOrigin());
+      const url=new URL(role==="PIT"?'/game-time-controller/pit-monitor.html':'/game-time-controller/field-screen.html',authApiOrigin());
       url.hash=new URLSearchParams({event:state.activeEventId,key:result.token}).toString();
       fieldLinkUrls.set(result.link.id,url.href);fieldLinks.push(result.link);
       state.connection.fieldDevices ||= {};state.connection.fieldDevices[state.activeEventId]=true;save();renderFieldConnections();
@@ -2527,6 +2528,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (controllerEditingLocked()) return;
     const c = state.controller;
     if (!["POINT_LIVE", "GAME_PAUSED"].includes(c.phase)) return;
+    pointSelection = null;
     stopControllerAudio();
     const remaining = c.activeAnchor ? anchoredRemaining(c.activeAnchor) : c.gameMs;
     const next = beginPointDraft(c, remaining, { id: crypto.randomUUID(), at: now() });
@@ -2538,19 +2540,24 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     speak("Base");
     renderController();
   }
+  function selectPointTeam(side) {
+    const c=state.controller;
+    if(controllerEditingLocked()||c.phase!=="POINT_STOPPED_WAITING_DECISION"||!["left","right"].includes(side)||!c.pointDraft?.id)return;
+    pointSelection={id:c.pointDraft.id,side};renderController();
+  }
   function choosePointType(kind) {
-    if (controllerEditingLocked()) return;
+    if(controllerEditingLocked())return;
+    const c=state.controller;
+    if(c.phase!=="POINT_STOPPED_WAITING_DECISION")return;
+    if(kind!=="none"&&(!pointSelection||pointSelection.id!==c.pointDraft?.id))return toast("Choose the team receiving the point.");
+    if(currentDeckStyle()==="split"&&!c.inactiveMatch)return toast("No second match is assigned to this event.");
     try {
-      const next = selectPointType(state.controller, kind);
-      if (kind === state.controller.pointDraft?.kind) return;
-      snapshotController();
-      next.undoStack = state.controller.undoStack;
-      state.controller = next;
-      logAction("POINT_TYPE_SELECTED", { pointId: next.pointDraft.id, kind });
-      renderController();
-    } catch (error) {
-      toast(error.message);
-    }
+      const result=resolveSelectedPoint(c,kind,pointSelection?.side,{at:now()});
+      stopControllerAudio();snapshotController();result.controller.undoStack=c.undoStack;state.controller=result.controller;
+      pointSelection=null;
+      logAction(result.decision.kind==="approve"?"POINT_APPROVED":result.decision.kind==="reverse"?"POINT_REVERSED":"NO_POINT",result.decision);
+      finalizePointDecision(false);ensureAudio();void unlockCueAudio();speak(result.voice);renderController();
+    }catch(error){toast(error.message);}
   }
   function adjustScore(side, delta) {
     if (controllerEditingLocked() || !["left", "right"].includes(side)) return;
@@ -3397,14 +3404,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } else if (action === "start-break") startBreak();
     else if (action === "team-timeout") {
       const match = state.controller.activeMatch;
-      applyCaptainTimeout(button.dataset.side === "left" ? match?.leftPhysicalTeamId : match?.rightPhysicalTeamId);
+      applyCaptainTimeout(button.dataset.side === "left" ? match?.leftTeamId : match?.rightTeamId);
     } else if (action === "pause") pauseClock();
     else if (action === "base") base();
-    else if (action === "manual-towel") manualTowel(button.dataset.side);
+    else if (action === "manual-towel") {const match=state.controller.activeMatch;if(match)manualTowel(startingEnd(match,button.dataset.side));}
     else if (action === "field-connections" && !playerController) void showFieldConnections();
     else if (action === "create-field-link") void createFieldLink(button.dataset.role, button.dataset.teamId);
     else if (action === "revoke-field-link") void revokeFieldLink(button.dataset.linkId);
     else if (action === "copy-field-link") void copyFieldLink(button.dataset.linkId);
+    else if (action === "select-point-team") selectPointTeam(button.dataset.side);
     else if (action === "point-type") choosePointType(button.dataset.kind);
     else if (action === "team-timeouts") showControllerTools();
     else if (action === "add-registration-division" || action === "remove-registration-division") {
@@ -3432,7 +3440,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "set-default-mode") {
       clockPickerMode = "default";
       renderClockPicker();
-    } else if (action === "score-plus" || action === "score-minus") adjustScore(button.dataset.side, action === "score-plus" ? 1 : -1);
+    } else if (action === "score-plus" || action === "score-minus") {const match=state.controller.activeMatch;if(match)adjustScore(startingEnd(match,button.dataset.side), action === "score-plus" ? 1 : -1);}
     else if (action === "export-log") exportLog();
     else if (action === "reset-all") {
       const auth = { authenticated: state.authenticated, authMode: state.authMode, member: state.member, operator: state.operator, route: state.authenticated ? "command-home" : "login" };

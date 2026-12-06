@@ -7,7 +7,7 @@ export function towelPoint(controller,teamId,remainingMs,metadata={}){
   const next=beginPointDraft(controller,remainingMs,metadata);
   next.breakMs=next.nextBreakMs??next.breakDefaultMs;
   next.lastTowel={id:metadata.id??next.pointDraft.id,pointId:next.pointDraft.id,matchId:match.id,teamId,teamName:teamId===match.leftTeamId?match.leftTeam:match.rightTeam,at:metadata.at??new Date().toISOString(),source:metadata.source??'OPERATOR'};
-  if(metadata.awardPoint){
+  {
     const side=teamId===match.leftPhysicalTeamId?'right':'left';
     const staged=adjustPointScore(selectPointType(next,'approve'),side,1);
     return commitPointDraft(staged,{at:next.lastTowel.at}).controller;

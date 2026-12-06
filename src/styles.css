@@ -408,3 +408,5 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 .arena-controller .arena-inactive-heading>span { display:none; }
 .arena-controller .arena-inactive-match { flex:1; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:4px; }
 .arena-controller .arena-inactive-team strong { font-size:15px; }
+
+.arena-controller .arena-starting-end{display:block;font-size:10px;font-weight:750;line-height:1.3;text-transform:uppercase;color:#c0cbd4;letter-spacing:.025em;margin:3px 0}.arena-controller .arena-point-team{width:100%;display:flex;flex-direction:column;align-items:stretch;gap:4px;background:transparent;color:#fff;border:1px solid #627584;border-radius:4px;padding:3px;cursor:pointer}.arena-controller .arena-point-team.is-selected{background:#20371b;border:2px solid var(--lime,#b9f53a)}.arena-controller .arena-point-team>small:last-child{font-size:9px;color:#d2edba;font-weight:800}.arena-controller .arena-point-team:disabled{cursor:default}
