@@ -2406,7 +2406,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if(request&&(request.matchId!==c.activeMatch?.id||request.pointKey!==fieldPointKey(c)))return;
     try{
       const remaining=c.activeAnchor?.kind==='break'?anchoredRemaining(c.activeAnchor):c.breakMs;
-      const next=captainTimeout(c,c.matchTerms||state.event.matchTerms,teamId,remaining,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR'});
+      const next=captainTimeout(c,c.matchTerms||state.event.matchTerms,teamId,remaining,{id:request?.id??crypto.randomUUID(),at:now(),timeoutAt:request?.timeoutAt,source:request?'PHONE':'OPERATOR'});
       stopControllerAudio();snapshotController();next.undoStack=c.undoStack;state.controller=next;
       logAction('TEAM_TIMEOUT',next.lastTeamTimeout);speak('Team timeout');
       if(modal.open&&!request)modal.close();renderController();

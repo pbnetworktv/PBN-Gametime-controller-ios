@@ -15,9 +15,9 @@ export function applyMatchTerms(controller,terms){
  if(next.activeMatch)next.activeMatch.gameMs=gameMs;if(next.inactiveMatch)next.inactiveMatch.gameMs=gameMs;
  return next;
 }
-export function useTeamTimeout(controller,terms,side,remaining){
+export function useTeamTimeout(controller,terms,side,remaining,atTap=remaining){
  if(!terms||!['READY','BREAK_RUNNING','BREAK_PAUSED'].includes(controller.phase))throw new Error('Timeouts can be called between points.');
- if (!(remaining >= 10000)) throw new Error('Timeouts close below 10 seconds on the break clock.');
+ if (!(remaining > 0 && atTap >= 10000)) throw new Error('Timeouts close below 10 seconds on the break clock.');
     const teamId=side==='left'?controller.activeMatch.leftPhysicalTeamId:controller.activeMatch.rightPhysicalTeamId;
  const used=controller.timeoutsUsed?.[teamId]||0;if(used>=terms.timeoutsPerTeam)throw new Error('This team has no timeouts remaining.');
  const next=structuredClone(controller);next.timeoutsUsed={...next.timeoutsUsed,[teamId]:used+1};next.breakMs=remaining+terms.timeoutSeconds*1000;return next;
