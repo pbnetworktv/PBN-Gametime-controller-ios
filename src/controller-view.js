@@ -44,12 +44,15 @@ function teamMarkup(side, active, view) {
     return `<button type="button" class="arena-button arena-score-button" data-action="score-${operation}" data-side="${side}" aria-label="${plus ? "Add" : "Subtract"} one point ${plus ? "to" : "from"} ${escape(name)}, ${escape(pit)}"${disabled(plus ? canScore : canSubtract)}><span aria-hidden="true">${plus ? "+" : "−"}</span></button>`;
   };
   const longName = String(name ?? "").length > 18;
+  const reviewing=view.phase==="POINT_STOPPED_WAITING_DECISION",chosen=reviewing&&view.selectedTeam===side;
+  const end=(left?active.leftStartingEnd:active.rightStartingEnd)||side;
+  const teamContent=`<div class="arena-pit"><i aria-hidden="true"></i><span>${escape(pit)}</span></div>
+    <h3 class="arena-team-name${longName?" arena-team-name-long":""}" title="${escape(name)}">${escape(name)}</h3><small class="arena-starting-end">Starting end: ${escape(end)}</small>
+    <strong class="arena-score"${Number(score)>=100?" data-long-score":""} aria-label="${escape(name)} score ${escape(score)}">${escape(score)}</strong>`;
   return `<section class="arena-team arena-team-${side}" aria-label="${escape(pit)}, ${escape(name)}">
-    <div class="arena-pit"><i aria-hidden="true"></i><span>${escape(pit)}</span></div>
-    <h3 class="arena-team-name${longName ? " arena-team-name-long" : ""}" title="${escape(name)}">${escape(name)}</h3>
-    <strong class="arena-score"${Number(score)>=100 ? " data-long-score" : ""} aria-label="${escape(name)} score ${escape(score)}">${escape(score)}</strong>
-    <div class="arena-score-controls">${button("minus") + button("plus")}</div>
+    ${reviewing?`<button type="button" class="arena-point-team${chosen?" is-selected":""}" data-action="select-point-team" data-side="${side}" aria-pressed="${chosen}" aria-label="Select ${escape(name)} to receive the point"${disabled(view.typeEnabled&&!view.settled)}>${teamContent}<small>${chosen?"SELECTED · +1":"SELECT TEAM"}</small></button>`:`${teamContent}<div class="arena-score-controls">${button("minus")+button("plus")}</div>`}
   </section>`;
+
 }
 
 /**
@@ -61,7 +64,7 @@ export function renderControllerView(view) {
   const canUndo = Boolean(view.undoEnabled && !view.settled);
   const selectedType = ["approve", "reverse", "none"].includes(view.selectedType) ? view.selectedType : null;
   const breakEditable = view.breakEditable !== false && !view.settled;
-  const types = [["approve", "Approve"], ["reverse", "Reverse"], ["none", "No points"]];
+  const types = [["approve", "Approve"], ["reverse", "Reverse"], ["none", "No point"]];
   const reviewing = view.phase === "POINT_STOPPED_WAITING_DECISION";
   const changes = ["left", "right"].flatMap(side => {
     const delta = (active[side+"Preview"] ?? active[side+"Score"]) - active[side+"Score"];
@@ -98,12 +101,11 @@ export function renderControllerView(view) {
     <div class="arena-towel-controls" role="group" aria-label="Pit controls">${pitCalls("left")}${pitCalls("right")}</div>
     ${view.towelNotice ? `<p class="arena-towel-notice" role="alert">${escape(view.towelNotice)}</p>` : ""}
     ${view.fieldConnections===false?"":'<button type="button" class="arena-button arena-connections" data-action="field-connections">Pit screens & GameTime controls</button>'}
-    <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled)}>${label}</button>`).join("")}</div></div>
+    <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled && (kind==="none"||["left","right"].includes(view.selectedTeam)))}>${label}</button>`).join("")}</div></div>
 
-    ${reviewing ? `<div class="arena-review" role="status"><strong>${selectedType === "none" ? "No score change" : changes.length ? "Pending: " + changes.join(" · ") : selectedType ? "Adjust the score under the team." : "Choose a point decision."}</strong>
-      ${hasPreview ? `<span>If confirmed: ${escape(active.leftName)} ${escape(active.leftPreview ?? active.leftScore)} · ${escape(active.rightName)} ${escape(active.rightPreview ?? active.rightScore)}</span>` : ""}</div>` : ""}
+    ${reviewing?`<div class="arena-review" role="status"><strong>${view.selectedTeam?"Award 1 point to "+escape(active[view.selectedTeam+"Name"]):"Select the team receiving the point, or choose No point."}</strong></div>`:""}
     ${view.completionMarkup ? `<section class="arena-completion" aria-label="Match result">${view.completionMarkup}</section>` : ""}
-    <button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>${escape(view.startBreakLabel || (reviewing ? "Confirm point" : "Start"))}</span></button>
+    ${!reviewing?`<button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>Start</span></button>`:""}
   </section>
   <footer class="arena-footer${view.hasEventTools ? " arena-footer-with-tools" : ""}">
     <button type="button" class="arena-footer-button arena-undo" data-action="undo"${disabled(canUndo)}>${icon("undo")}<span>Undo last action</span></button>

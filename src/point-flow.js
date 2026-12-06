@@ -210,3 +210,20 @@ export function commitPointDraft(controller, { at } = {}) {
   };
   return { controller: next, voice: type.voice, decision };
 }
+
+/** Stable pit identity is canonical; the legacy physical fields represent starting ends. */
+export function startingEnd(match,pit){
+ if(!["left","right"].includes(pit))throw Error("Choose a pit.");
+ const id=pit==="left"?match.leftTeamId:match.rightTeamId;
+ return id===match.leftPhysicalTeamId?"left":"right";
+}
+export function resolveSelectedPoint(controller,kind,pit,metadata={}){
+ if(!["approve","reverse","none"].includes(kind))throw Error("Choose a valid point decision.");
+ let c=selectPointType(controller,"none");
+ if(kind!=="none"){
+  const side=startingEnd(c.activeMatch,pit),before=previewPointScore(c,side);
+  c=adjustPointScore(selectPointType(c,kind),side,1);
+  if(previewPointScore(c,side)!==before+1)throw Error("The team has reached the score limit.");
+ }
+ return commitPointDraft(c,metadata);
+}

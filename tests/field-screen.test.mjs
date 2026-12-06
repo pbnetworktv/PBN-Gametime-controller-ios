@@ -12,9 +12,23 @@ test('phone offers only permitted actions and cancels a held gesture on backgrou
   timeout.dispatchEvent(new win.KeyboardEvent('keydown',{key:' ',bubbles:true,cancelable:true}));await settle();assert.ok(calls.some(c=>c?.action==='BEGIN'&&c.control==='TIMEOUT'));assert.equal(win.document.querySelector('#countdown').textContent,'TIMEOUT IN 4…');
   win.dispatchEvent(new win.Event('blur'));await settle();assert.ok(calls.some(c=>c?.action==='CANCEL'));assert.equal(win.document.querySelector('#countdown').textContent,'');assert.ok(!calls.some(c=>c?.action==='COMMIT'));close();win.close();
 });
-test('operator manual towel stops the point without changing either score',async()=>{
-  const h=await controllerHarness();try{const s=h.local();s.controller.phase='POINT_LIVE';s.controller.activeAnchor={kind:'game',startedAt:Date.now(),startingMs:600000};h.api.route('live-controller');
-    h.window.document.querySelector('[data-action="manual-towel"][data-side="left"]').click();
-    assert.equal(s.controller.phase,'POINT_STOPPED_WAITING_DECISION');assert.equal(s.controller.activeMatch.leftScore,0);assert.equal(s.controller.activeMatch.rightScore,0);assert.equal(s.controller.lastTowel.teamName,'Alpha');assert.match(h.window.document.querySelector('.arena-towel-notice').textContent,/TOWEL.*Alpha/);
-  }finally{h.close();}
+test('operator concession stops play, immediately awards the opponent and changes starting ends',async()=>{
+ const h=await controllerHarness();try{const s=h.local();s.controller.phase='POINT_LIVE';s.controller.activeAnchor={kind:'game',startedAt:Date.now(),startingMs:600000};h.api.route('live-controller');
+ h.window.document.querySelector('[data-action="manual-towel"][data-side="left"]').click();
+ assert.equal(s.controller.phase,'BREAK_RUNNING');assert.equal(s.controller.activeAnchor.kind,'break');assert.equal(s.controller.activeMatch.leftScore,0);assert.equal(s.controller.activeMatch.rightScore,1);assert.equal(s.controller.lastTowel.teamName,'Alpha');assert.equal(s.controller.pointHistory.length,1);
+ assert.match(h.window.document.querySelector('.arena-team-left').textContent,/Alpha.*Starting end: right/is);
+ }finally{h.close();}
+});
+test('Base, choose fixed pit, Reverse and No point resolve directly',async()=>{
+ const h=await controllerHarness();try{const s=h.local();s.controller.phase='POINT_LIVE';s.controller.activeAnchor={kind:'game',startedAt:Date.now(),startingMs:600000};h.api.route('live-controller');
+ const click=selector=>h.window.document.querySelector(selector).click();
+ click('[data-action="base"]');assert.equal(s.controller.phase,'POINT_STOPPED_WAITING_DECISION');
+ assert.equal(h.window.document.querySelector('[data-kind="approve"]').disabled,true);
+ assert.equal(h.window.document.querySelector('[data-kind="none"]').disabled,false);
+ click('[data-action="select-point-team"][data-side="right"]');
+ assert.equal(h.window.document.querySelector('[data-kind="reverse"]').disabled,false);
+ click('[data-kind="reverse"]');assert.equal(s.controller.activeMatch.rightScore,1);assert.equal(s.controller.phase,'BREAK_RUNNING');assert.equal(s.controller.pointHistory.length,1);
+ s.controller.phase='POINT_LIVE';s.controller.activeAnchor={kind:'game',startedAt:Date.now(),startingMs:s.controller.gameMs};h.api.route('live-controller');
+ click('[data-action="base"]');click('[data-kind="none"]');assert.equal(s.controller.activeMatch.rightScore,1);assert.equal(s.controller.activeMatch.leftScore,0);assert.equal(s.controller.pointHistory.length,2);
+ }finally{h.close();}
 });

@@ -29,9 +29,9 @@ test('a second finger cannot restart or shorten the hold',async()=>{
   const h=harness();await h.hold.start();await h.advance(2500);await h.hold.start();await h.advance(1499);assert.equal(h.calls.length,0);await h.advance(1);assert.equal(h.calls[0][0],'commit');
 });
 const controller=()=>({phase:'POINT_LIVE',gameMs:60000,breakDefaultMs:120000,activeAnchor:{kind:'game',startedAt:100,startingMs:60000},pointHistory:[],activeMatch:{id:'m1',leftTeamId:'a',rightTeamId:'b',leftTeam:'Alpha',rightTeam:'Bravo',leftPhysicalTeamId:'b',rightPhysicalTeamId:'a',leftScore:2,rightScore:1}});
-test('toweling follows the team after swapping pits and freezes without awarding a point',()=>{
+test('toweling follows a stable team after switching starting ends and awards exactly one opponent point',()=>{
   const c=controller(),before=structuredClone(c),next=towelPoint(c,'b',55000,{id:'request',source:'PHONE'});
-  assert.deepEqual(c,before);assert.equal(next.lastTowel.teamName,'Bravo');assert.equal(next.lastTowel.teamId,'b');assert.equal(next.phase,'POINT_STOPPED_WAITING_DECISION');assert.equal(next.activeAnchor,null);assert.equal(next.gameMs,55000);assert.equal(next.activeMatch.leftScore,2);assert.equal(next.activeMatch.rightScore,1);assert.equal(next.pointDraft.kind,null);assert.equal(next.pointDraft.id,'request');
+  assert.deepEqual(c,before);assert.equal(next.lastTowel.teamName,'Bravo');assert.equal(next.lastTowel.teamId,'b');assert.equal(next.phase,'POINT_CONFIRMED');assert.equal(next.activeAnchor,null);assert.equal(next.gameMs,55000);assert.equal(next.activeMatch.leftScore,3);assert.equal(next.activeMatch.rightScore,1);assert.equal(next.pointHistory.length,1);
   assert.throws(()=>towelPoint(next,'b',54000),/live play/);
 });
 test('unknown teams and stopped games cannot towel; new points have distinct keys',()=>{

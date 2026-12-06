@@ -216,3 +216,13 @@ test("invalid type, pit, or adjustment inputs cannot mutate the controller", () 
     ["approve", "Point approved"], ["reverse", "Point reversed"], ["none", "No points"]
   ]);
 });
+
+ test("selected fixed pit is awarded exactly once; No point needs no team",async()=>{
+ const {resolveSelectedPoint,startingEnd}=await import("../src/point-flow.js");
+ const c={phase:"POINT_LIVE",gameMs:60000,pointHistory:[],activeMatch:{id:"m",leftTeamId:"a",rightTeamId:"b",leftTeam:"Alpha",rightTeam:"Bravo",leftPhysicalTeamId:"b",rightPhysicalTeamId:"a",leftScore:2,rightScore:1}};
+ const stopped=beginPointDraft(c,55000,{id:"point-1"});
+ assert.equal(startingEnd(stopped.activeMatch,"left"),"right");
+ const next=resolveSelectedPoint(stopped,"reverse","left").controller;assert.equal(next.activeMatch.leftScore,3);assert.equal(next.activeMatch.rightScore,1);assert.equal(next.pointHistory.length,1);
+ assert.throws(()=>resolveSelectedPoint(next,"approve","left"));assert.throws(()=>resolveSelectedPoint(stopped,"approve",null));
+ const none=resolveSelectedPoint(stopped,"none",null).controller;assert.equal(none.activeMatch.leftScore,2);assert.equal(none.activeMatch.rightScore,1);
+ });
