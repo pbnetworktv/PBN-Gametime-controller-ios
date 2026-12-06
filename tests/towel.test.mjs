@@ -46,3 +46,16 @@ test('captain timeout extends the running break and consumes only its assigned t
   assert.throws(()=>captainTimeout(next,terms,'b',72000),/no timeouts/);assert.throws(()=>captainTimeout(controller(),terms,'a',15000),/between points/);
   assert.throws(()=>captainTimeout(c,terms,'unknown',15000));assert.throws(()=>captainTimeout(c,{timeoutsPerTeam:0,timeoutSeconds:60},'a',15000));
 });
+
+test('a dashboard towel awards the opposite team once after pits have swapped',()=>{
+ const c=controller(),next=towelPoint(c,'b',55000,{id:'dashboard-call',awardPoint:true});
+ assert.equal(next.phase,'POINT_CONFIRMED');assert.equal(next.activeMatch.leftScore,3);
+ assert.equal(next.activeMatch.rightScore,1);assert.equal(next.pointHistory.length,1);
+ assert.equal(next.lastTowel.id,'dashboard-call');assert.equal(next.pointConfirmation.scoringTeamId,'a');
+ assert.throws(()=>towelPoint(next,'b',55000,{id:'dashboard-call',awardPoint:true}),/live play/);
+});
+test('field timeout cutoff is inclusive at ten seconds',()=>{
+ const c=controller();c.phase='BREAK_RUNNING';const terms={timeoutsPerTeam:1,timeoutSeconds:45};
+ assert.equal(captainTimeout(c,terms,'a',10000).breakMs,55000);
+ assert.throws(()=>captainTimeout(c,terms,'a',9999),/10 seconds/);
+});

@@ -2419,9 +2419,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const teamId=request?.teamId ?? (side==='left'?m?.leftPhysicalTeamId:side==='right'?m?.rightPhysicalTeamId:null);
     if(request&&(request.matchId!==m?.id||request.pointKey!==fieldPointKey(c)))return;
     try{
-      const next=towelPoint(c,teamId,c.activeAnchor?anchoredRemaining(c.activeAnchor):c.gameMs,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR'});
+      const next=towelPoint(c,teamId,c.activeAnchor?anchoredRemaining(c.activeAnchor):c.gameMs,{id:request?.id??crypto.randomUUID(),at:now(),source:request?'PHONE':'OPERATOR',awardPoint:request?.awardPoint===true});
       stopControllerAudio();snapshotController();next.undoStack=c.undoStack;state.controller=next;
-      logAction('TOWEL',{...next.lastTowel,gameMs:next.gameMs});speak('Towel');renderController();
+      logAction("TOWEL", { ...next.lastTowel, gameMs: next.gameMs });
+      if (next.phase === "POINT_CONFIRMED") {
+        logAction("POINT_APPROVED", next.pointConfirmation);
+        finalizePointDecision(false);
+      }
+      speak("Towel");
+      renderController();
       if(request)void flushControllerSync();
     }catch(error){toast(error.message);}
   }
@@ -2492,7 +2498,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     fieldPollBusy = true;
     const eventId = state.activeEventId, pointKey = fieldPointKey(state.controller), generation = accountGeneration;
     try {
-      const result = await fieldRequest({ action: "POLL", deviceId: fieldOperatorDevice, pointKey, phase: state.controller.phase, matchId: state.controller.activeMatch?.id });
+      const result = await fieldRequest({ action: "POLL", instantTowel: true, deviceId: fieldOperatorDevice, pointKey, phase: state.controller.phase, matchId: state.controller.activeMatch?.id });
       if (eventId !== state.activeEventId || pointKey !== fieldPointKey(state.controller) || generation !== accountGeneration || document.hidden || state.route !== "live-controller" || controllerEditingLocked()) return;
       if ($("#fieldConnectionStatus")) $("#fieldConnectionStatus").textContent = "Field devices connected. Keep Match Control open.";
       if (result.requests?.length) {

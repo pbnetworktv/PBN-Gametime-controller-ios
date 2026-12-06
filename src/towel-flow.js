@@ -1,4 +1,4 @@
-import {beginPointDraft} from './point-flow.js';
+import {adjustPointScore,beginPointDraft,commitPointDraft,selectPointType} from './point-flow.js';
 import {useTeamTimeout} from './controller-rules.js';
 export const fieldPointKey=c=>[c?.activeMatch?.id,c?.activeAnchor?.startedAt??'stopped',c?.pointHistory?.length??0].join(':');
 export function towelPoint(controller,teamId,remainingMs,metadata={}){
@@ -7,6 +7,11 @@ export function towelPoint(controller,teamId,remainingMs,metadata={}){
   const next=beginPointDraft(controller,remainingMs,metadata);
   next.breakMs=next.nextBreakMs??next.breakDefaultMs;
   next.lastTowel={id:metadata.id??next.pointDraft.id,pointId:next.pointDraft.id,matchId:match.id,teamId,teamName:teamId===match.leftTeamId?match.leftTeam:match.rightTeam,at:metadata.at??new Date().toISOString(),source:metadata.source??'OPERATOR'};
+  if(metadata.awardPoint){
+    const side=teamId===match.leftPhysicalTeamId?'right':'left';
+    const staged=adjustPointScore(selectPointType(next,'approve'),side,1);
+    return commitPointDraft(staged,{at:next.lastTowel.at}).controller;
+  }
   return next;
 }
 export function captainTimeout(controller,terms,teamId,remainingMs,metadata={}){
