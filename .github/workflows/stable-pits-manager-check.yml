@@ -1,0 +1,54 @@
+name: Field Manager stable pits and point flow
+on:
+  push:
+    branches: [qa/stable-pits-manager-package-20261206]
+    paths: ['.github/workflows/stable-pits-manager-check.yml']
+permissions:
+  contents: read
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci
+      - run: node --test tests/point-flow.test.mjs tests/towel.test.mjs tests/package.test.mjs tests/controller-rules.test.mjs tests/field-screen.test.mjs tests/captain-dashboard.test.mjs
+      - run: npm run build
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: field-manager-web-update
+          path: |
+            www/app.js
+            www/styles.css
+          if-no-files-found: error
+          retention-days: 2
+  stage:
+    needs: validate
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: qa/stable-pits-manager-package-20261206
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093
+        with:
+          name: field-manager-web-update
+          path: .release-staging
+      - name: Stage only tested website assets
+        run: |
+          test "$(git branch --show-current)" = qa/stable-pits-manager-package-20261206
+          test -f .release-staging/app.js
+          test -f .release-staging/styles.css
+          git config user.name 'Field Manager package QA'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f .release-staging/app.js .release-staging/styles.css
+          git commit -m "Stage tested Field Manager web bundle"
+          git push origin HEAD:refs/heads/qa/stable-pits-manager-package-20261206
