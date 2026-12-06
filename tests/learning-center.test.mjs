@@ -76,7 +76,7 @@ test('test scrimmage teaches real point decisions and never changes or publishes
   click(h,'[data-action="pause"]'); assert.equal(phase(h),'POINT_LIVE');
   click(h,'[data-action="base"]'); assert.equal(phase(h),'POINT_STOPPED_WAITING_DECISION'); assert.equal(score(h,'left'),'0');
   click(h,'[data-action="point-type"][data-kind="approve"]'); click(h,'[data-action="score-plus"][data-side="left"]');
-  assert.equal(score(h,'left'),'1'); click(h,'[data-action="start-break"]');
+  assert.equal(score(h,'left'),'0'); assert.match(h.window.document.querySelector('.arena-review').textContent,/Blue Squad \+1/); click(h,'[data-action="start-break"]');
   assert.equal(h.window.document.querySelector('.arena-team-right h3').textContent,'Blue Squad'); assert.equal(score(h,'right'),'1');
   click(h,'[data-training-action="continue"]'); click(h,'[data-training-action="skip-countdown"]');
   click(h,'[data-action="base"]'); click(h,'[data-action="point-type"][data-kind="none"]'); click(h,'[data-action="start-break"]');

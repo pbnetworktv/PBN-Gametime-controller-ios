@@ -357,3 +357,54 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 
 
 .auth-screen{position:fixed;inset:0;width:100%;min-height:100dvh;overflow:auto;padding:max(24px,env(safe-area-inset-top)) 20px;box-sizing:border-box;background:radial-gradient(ellipse at 50% 42%,#06111ac4,transparent 65%),linear-gradient(180deg,#02070a38,#02070a45 40%,#02070aa6),#040b13 url('https://www.pbnetwork.tv/game-time/login-media/background') center/cover no-repeat}.auth-card{width:min(100%,430px);margin:auto;box-sizing:border-box;background:#08131bda;backdrop-filter:blur(8px)}.auth-logo{margin:0 auto 26px;text-align:center}.auth-logo small{font-size:14px;letter-spacing:.18em}@media(max-aspect-ratio:3/4){.auth-screen{background-size:auto,auto,auto 165%;background-position:center,center,center bottom}}
+
+@font-face { font-family: "PBN Score"; src: url(data:font/woff;base64,d09GRgABAAAAAAPgAAoAAAAAB3gAAQAAAAAAAAAAAAAAAAAAAAAAAAAAAABPUy8yAAABZAAAAC4AAABgRLFEgWNtYXAAAAG0AAAALAAAADQADACNZ2x5ZgAAAfwAAAE9AAAEcG5LoRVoZWFkAAAA9AAAADYAAAA2L8yr9GhoZWEAAAEsAAAAHwAAACQFcQI9aG10eAAAAZQAAAAgAAAAMBokBHJsb2NhAAAB4AAAABoAAAAaB2AGGm1heHAAAAFMAAAAGAAAACAAFAAsbmFtZQAAAzwAAABvAAAArhLa5zpwb3N0AAADrAAAADMAAABOC1ILJwABAAAAAQAAVYFq+V8PPPUAAwPoAAAAAOc7NBkAAAAA5zs0GQAtAAACEwLiAAAAAwACAAAAAAAAeJxjYGRgYNb/v4yBgSmAQZfBikmYASiCAngASYcCtAB4nGNgZGBg4GHQYmBnAAEmBjQAAAZgAEF4nGNgZtJjnMDAysDCQBgwInPsgQBIGTBYMev/X8bAwKzPEIWmXoGBAQC0pwS4AAB4nGMKYGBgCmBwYApgPAyhGRKhtAM6n2ELgy4As7AHrnicY2BgYGJgYGAGYhEgyQimWRgUgDQLEIL4Vv//A0mD////XwTzGQBR3AaWAAAAAABBAFsAlADNAPoBMwF1AZkB5AImAjgAAHicjZOxTsMwEIb/cygZmJBVZaFDVJGaIQKEqiwIEXX2Q2SCkZkH4AXYWRgZ+gIMSMx9CVYWNrYI27XKWTEmkRKfTpG///67wz6uASHFByY4wCEKzDAHZFMWeUnNcpFPpftOXGbBMt0prcqz/o1u1Pbpn3zmyCfEa1VV/ZfaKLXpH92xMpnWRTRzBwS9ozUKnp0CcCZ9+ovogd8B8+dQdaB5qzZzceHiQG2gtPQxV3tlw++dYkvs0kQZcAfEwJ95hMj8oTuL3DM1/vpiiZCsnmNGvWVV7GjeM1vJ5Wj3uGPcyS7iV+hk0r3klHFm5plpso3pZQRdMQ2Z6WDLNES6N+hYpEHIo7WcjNuZyCxGNyc2k39tkK037XBsQseq+UcJmzII1FjjXtTG6xxolhfTzLy11nqtNZ1rjR+oNwG3AAAAeJxVjcEJgDAQBCcqET8iVpAG8rECsQARrUAk+BGEQPr3ohFxjzt2dh8HaEYUUYrqvlEZpdDjNY1Mjipi0mKSz6jpkteS9tMwmmU7vZvdHo7VC99oEzMxyDfDwsaJxzHL7gQOVt7+a+2/vwDbzRj6AHicfcEHAYAwDACwZrxxLOCBMa5/YzggiRT/lghJo9XpDbLRZI7VpthVh9Pl9ng/InUCjgA=) format("woff"); font-style: normal; font-weight: 400; font-display: swap; }
+
+.arena-controller {
+  --ink:#071421; --line:#405264; --lime:#b8f52f;
+  height:auto; min-height:100dvh; justify-content:flex-start; gap:8px;
+  background:var(--ink); color:#fff6df; overflow:visible;
+}
+.arena-controller .arena-atmosphere { display:none; }
+.arena-controller .arena-active { flex:0 0 auto; gap:8px; }
+.arena-controller .arena-scoreboard { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); align-items:stretch; gap:0; background:#04101a; border:1px solid var(--line); border-radius:6px; overflow:hidden; }
+.arena-controller .arena-team, .arena-controller .arena-clock-stack { min-width:0; padding:5px; }
+.arena-controller .arena-clock-stack { border-inline:1px solid var(--line); min-height:0; max-height:none; gap:5px; }
+.arena-controller .arena-pit { display:block; margin:0; padding:3px; background:#ab2838; border-radius:2px; color:white; text-transform:uppercase; }
+.arena-controller .arena-team-right .arena-pit { background:#155fbb; }
+.arena-controller .arena-pit i { display:none; }
+.arena-controller .arena-team-name { min-height:2.3em; align-content:center; font-size:clamp(13px,3.7vw,20px); }
+.arena-controller .arena-score,.arena-controller .arena-game-clock,.arena-controller .arena-break-clock {
+  display:block; width:100%; padding:4px 0; border:1px solid #2c4052; border-radius:4px; background:#020b12;
+  color:#fff6dc; font:400 clamp(24px,6.1vw,40px)/1.15 "PBN Score",ui-monospace,monospace; letter-spacing:0;
+}
+.arena-controller .arena-score { font-size:clamp(40px,11vw,66px); }
+.arena-controller .arena-score[data-long-score] { font-size:clamp(25px,6.3vw,44px); }
+.arena-controller .arena-game-clock.untimed { font:650 clamp(15px,4vw,23px)/1.5 system-ui; }
+.arena-controller .arena-break-stack { display:grid; width:100%; gap:2px; }
+.arena-controller .arena-break-clock { min-width:0; min-height:44px; }
+.arena-controller .arena-break-clock::before,.arena-controller .arena-button::before { display:none; }
+.arena-controller[data-controller-phase="POINT_LIVE"] .arena-game-clock,
+.arena-controller[data-controller-phase="BREAK_RUNNING"] .arena-break-clock { color:var(--lime); }
+.arena-race { font:650 11px/1.3 system-ui; color:#bbccda; }
+.arena-controller .arena-clock-status { background:#efe8d5; color:#10202a; border-radius:4px; padding:7px; text-align:center; font-weight:850; font-size:14px; text-transform:uppercase; }
+.arena-controller[data-controller-phase="POINT_LIVE"] .arena-clock-status,.arena-controller[data-controller-phase="BREAK_RUNNING"] .arena-clock-status { background:var(--lime); }
+.arena-controller .arena-button { clip-path:none; border:1px solid #687d91; border-radius:5px; background:#203348; color:#fff7e3; min-width:0; min-height:44px; }
+.arena-controller .arena-button:focus-visible { outline:2px solid var(--lime); outline-offset:1px; }
+.arena-controller .arena-clock-button:enabled,.arena-controller .arena-start-break:enabled,.arena-controller .arena-pit-timeout:enabled { color:#0a1607; background:var(--lime); border-color:var(--lime); }
+.arena-controller .arena-type-button.is-selected { border:2px solid var(--lime); color:var(--lime); background:#10221e; }
+.arena-controller .arena-towel:enabled { background:#c82135; border-color:#ff6874; color:white; }
+.arena-controller .arena-button:disabled { opacity:1; background:#192737; color:#8f9dab; border-color:#3b4959; }
+.arena-controller .arena-towel-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.arena-pit-actions { display:grid; align-content:start; min-width:0; gap:5px; padding:5px; border:1px solid var(--line); border-radius:6px; text-align:center; overflow-wrap:anywhere; }
+.arena-controller .arena-pit-timeout { flex-direction:column; gap:1px; }
+.arena-controller .arena-pit-timeout small { font-size:11px; }
+.arena-controller .arena-active-heading>span,.arena-controller .arena-event-code strong { color:var(--lime); }
+.arena-controller .arena-review { display:grid; gap:4px; text-align:center; padding:5px; }
+.arena-controller .arena-review span { font-size:13px; color:#c5d2db; }
+.arena-controller .arena-inactive { display:flex; align-items:center; gap:8px; padding:5px; flex:none; min-height:0; clip-path:none; border:1px solid var(--line); background:#132434; }
+.arena-controller .arena-inactive::before { display:none; }
+.arena-controller .arena-inactive-heading { margin:0; }
+.arena-controller .arena-inactive-heading>span { display:none; }
+.arena-controller .arena-inactive-match { flex:1; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr); gap:4px; }
+.arena-controller .arena-inactive-team strong { font-size:15px; }

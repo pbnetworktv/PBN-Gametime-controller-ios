@@ -1871,7 +1871,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       GAME_PAUSED: "Game paused",
       BREAK_RUNNING: "Break running",
       BREAK_PAUSED: "Break paused",
-      POINT_STOPPED_WAITING_DECISION: "Clock stopped",
+      POINT_STOPPED_WAITING_DECISION: "Point review",
       POINT_CONFIRMED: "Point saved",
       MATCH_COMPLETE: "Match complete"
     }[controller.phase] || "Clock stopped";
@@ -1902,17 +1902,25 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     };
     const next = currentDeckStyle() === "split" ? c.inactiveMatch : null;
     const field = state.fields.find((item) => item.name === state.schedule.find((item2) => item2.id === match.id)?.field) || state.fields[0];
+    const terms = c.matchTerms || state.event?.matchTerms;
+    const raceTo = terms?.mode === "RACE_TO" ? terms.raceTo : null;
+    const timeoutsLeft = id => Math.max(0, (terms?.timeoutsPerTeam || 0) - (c.timeoutsUsed?.[id] || 0));
     const view = {
       active: {
         label: "Game " + match.gameNumber,
         leftName: match.leftPhysicalTeam,
         rightName: match.rightPhysicalTeam,
-        leftScore: visibleScore("left"),
-        rightScore: visibleScore("right"),
+        leftScore: scoreForPhysical("left"),
+        leftPreview: visibleScore("left"),
+        leftTimeouts: timeoutsLeft(match.leftPhysicalTeamId),
+        rightScore: scoreForPhysical("right"),
+        rightPreview: visibleScore("right"),
+        rightTimeouts: timeoutsLeft(match.rightPhysicalTeamId),
         pitLeft: field?.pitLeft || "Pit 1",
         pitRight: field?.pitRight || "Pit 2",
-        gameClock: state.event?.matchTerms?.mode === "RACE_TO" ? "TO " + state.event.matchTerms.raceTo : formatMs(c.gameMs),
-        breakClock: formatMs(c.breakMs),
+        gameClock: raceTo && !c.regulationClock ? "Untimed" : formatMs(c.gameMs),
+        raceTo,
+        breakClock: formatMs(c.phase === "POINT_LIVE" || c.phase === "GAME_PAUSED" ? c.nextBreakMs ?? c.breakDefaultMs : c.breakMs),
         status: controllerStatus(c)
       },
       inactive: next ? {
@@ -1921,9 +1929,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         rightName: next.rightPhysicalTeam,
         leftScore: scoreForPhysical("left", next),
         rightScore: scoreForPhysical("right", next),
-        clock: state.event?.matchTerms?.mode === "RACE_TO" ? "TO " + state.event.matchTerms.raceTo : formatMs(next.gameMs)
+        clock: raceTo && !c.regulationClock ? "Untimed" : formatMs(next.gameMs)
       } : null,
-      title:"Match Controller",
+      title:playerController ? "Match Controller" : "Event Controller",
       fieldConnections:!playerController,
       phase: c.phase,
       towelEnabled: !locked && c.phase === "POINT_LIVE",
@@ -1935,7 +1943,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreEnabled,
       typeEnabled: !locked && pending && !c.pointDraftError,
       startBreakEnabled: !locked && (c.phase === "READY" || readyPoint),
-      startBreakLabel: c.phase === "BREAK_RUNNING" ? "Break running" : c.phase === "BREAK_PAUSED" ? "Break paused" : "Start break",
+      startBreakLabel: pending ? "Confirm point" : "Start",
       undoEnabled: !locked && c.undoStack.length > 0,
       breakEditable: !locked && !(state.event?.coinChallenge && c.phase === "MATCH_COMPLETE"),
       breakWarning: isFinalBreakCountdown(c.breakMs),
@@ -1944,7 +1952,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       settled: locked,
       eventCode: state.event?.canViewEventCode === true ? state.event.eventCode || null : null,
       syncMarkup: connectionStatusButton() + (state.event?.privateShowcase ? '<div class="showcase-operator"><strong>PRIVATE SHOWCASE \xB7 ' + (state.event.showcaseMode === "CONTROLLER" ? "Teams simulated" : state.event.showcaseMode === "GAMETIME" ? "Controller simulated in GameTime" : "Simulation off") + '</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>' : ""),
-      timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && Boolean((c.matchTerms || state.event.matchTerms)?.timeoutsPerTeam),
+      timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && c.breakMs >= 10000 && Boolean(terms?.timeoutsPerTeam),
       hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
       hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms),
       completionMarkup: c.phase === "MATCH_COMPLETE" ? controllerCompletionPanel() : ""
@@ -1970,7 +1978,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const id = side === "left" ? c.activeMatch.leftPhysicalTeamId : c.activeMatch.rightPhysicalTeamId;
       const name = side === "left" ? c.activeMatch.leftPhysicalTeam : c.activeMatch.rightPhysicalTeam;
       const remaining = Math.max(0, terms.timeoutsPerTeam - (c.timeoutsUsed?.[id] || 0));
-      return '<button type="button" class="secondary" data-action="team-timeout" data-side="' + side + '"' + (!betweenPoints || !remaining || controllerEditingLocked() ? " disabled" : "") + ">" + escapeHtml(name) + " · " + remaining + " left</button>";
+      return '<button type="button" class="secondary" data-action="team-timeout" data-side="' + side + '"' + (!betweenPoints || c.breakMs < 10000 || !remaining || controllerEditingLocked() ? " disabled" : "") + ">" + escapeHtml(name) + " · " + remaining + " left</button>";
     }).join("") + "</div></section>" : "";
     const rules = terms ? `<section class="controller-card"><h3>Match rules</h3><p>${terms.mode === 'TIMED' ? `${escapeHtml(terms.matchMinutes)} minute match clock` : `Race to ${escapeHtml(terms.raceTo)}`} · ${escapeHtml(terms.breakSeconds)}s between points</p><p>${escapeHtml(terms.timeoutsPerTeam)} timeout(s) per team · ${escapeHtml(terms.timeoutSeconds)}s each</p>${terms.betweenMatchesSeconds != null ? `<p>${escapeHtml(terms.betweenMatchesSeconds)}s between matches</p>` : ''}${terms.equipment ? `<p>${escapeHtml(terms.equipment)} · ${escapeHtml(terms.fieldType)}</p>` : ''}${terms.penaltyRules ? `<p>${escapeHtml(terms.penaltyRules)}</p>` : ''}</section>` : "";
     const upcoming = state.schedule.filter((match) => match.id !== c.activeMatch.id && !completedMatches(c)[match.id]).slice(0, 5);
@@ -2226,6 +2234,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         el.textContent = formatMs(remaining);
         el.classList.toggle("warning", isFinalBreakCountdown(remaining));
       }
+      if (remaining < 10000) {
+        document.querySelectorAll('[data-action="team-timeout"]:not(:disabled)').forEach(button => { button.disabled = true; });
+      }
       announceCountdown(remaining);
       if (remaining <= 0) {
         c.breakMs = 0;
@@ -2246,7 +2257,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       c.gameMs = remaining;
       c.activeMatch.gameMs = remaining;
       const el = $("#gameClock");
-      if (el && state.event?.matchTerms?.mode !== "RACE_TO") el.textContent = formatMs(remaining);
+      if (el && (state.event?.matchTerms?.mode !== "RACE_TO" || c.regulationClock)) el.textContent = formatMs(remaining);
       if (remaining <= 0 && state.event?.matchTerms?.mode !== "RACE_TO") {
         stopControllerAudio();
         snapshotController();

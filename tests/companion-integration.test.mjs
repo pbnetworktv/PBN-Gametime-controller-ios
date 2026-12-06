@@ -270,7 +270,7 @@ test('registration-first tournament retains timing rules and initializes a match
  h.api.route('event-dashboard');d.querySelector('[data-action="run-event"]').click();await settle();
  assert.equal(s.controller.gameMs,720000);assert.equal(s.controller.breakDefaultMs,90000);
  const board=d.querySelector('.arena-scoreboard');assert.ok(board);assert.equal(board.children[0].classList.contains('arena-team-left'),true);assert.equal(board.children[2].classList.contains('arena-team-right'),true);
- d.querySelector('[data-action="team-timeouts"]').click();d.querySelector('[data-action="team-timeout"][data-side="left"]').click();await settle();assert.equal(s.controller.breakMs,135000);
+ d.querySelector('.arena-pit-actions [data-action="team-timeout"][data-side="left"]').click();await settle();assert.equal(s.controller.breakMs,135000);
  h.api.route('event-settings');d.querySelector('#eventMatchMinutes').value='9';d.querySelector('#eventSettingsForm').dispatchEvent(new h.window.Event('submit',{bubbles:true,cancelable:true}));await settle();
  assert.equal(s.event.matchTerms.matchMinutes,9);assert.equal(s.controller.matchTerms.matchMinutes,12);assert.equal(s.controller.gameMs,720000);
  assert.deepEqual(h.errors,[]);
