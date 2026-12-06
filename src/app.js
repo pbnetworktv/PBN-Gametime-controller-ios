@@ -7,7 +7,7 @@ import { Capacitor, CapacitorHttp } from "@capacitor/core";
 import { PBNControllerAudio } from "@pbnetwork/controller-audio";
 import { staffInviteFromLink, staffInviteLink } from "./staff-invite.js";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
-import { controllerDeckStyle,raceToComplete,applyMatchTerms,useTeamTimeout } from "./controller-rules.js";
+import { controllerDeckStyle,raceToComplete,applyMatchTerms,useTeamTimeout,parseMercyRuleLead,mercyRuleLead,mercyRuleReached } from "./controller-rules.js";
 import { beginPointDraft, normalizePointDraft, selectPointType, adjustPointScore, previewPointScore, commitPointDraft, resolveSelectedPoint, startingEnd } from "./point-flow.js";
 import {towelPoint, captainTimeout, fieldPointKey} from "./towel-flow.js";
 import { renderControllerView, isFinalBreakCountdown } from "./controller-view.js";
@@ -1633,10 +1633,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       ["BetweenMatchesSeconds", "Between-match break (seconds)", 0, 3600, terms.betweenMatchesSeconds ?? 300],
       ["TimeoutSeconds", "Team timeout (seconds)", 10, 600, terms.timeoutSeconds ?? 60],
       ["TimeoutsPerTeam", "Timeouts per team per match", 0, 5, terms.timeoutsPerTeam ?? 1]
-    ].map(([key,label,min,max,value]) => `<div class="field"><label for="${prefix+key}">${label}</label><input type="number" id="${prefix+key}" name="${prefix+key}" min="${min}" max="${max}" step="1" value="${value}" required></div>`).join("")}`;
+    ].map(([key,label,min,max,value]) => `<div class="field"><label for="${prefix+key}">${label}</label><input type="number" id="${prefix+key}" name="${prefix+key}" min="${min}" max="${max}" step="1" value="${value}" required></div>`).join("")}<div class="field"><label for="${prefix}MercyRuleLead">Mercy rule — point lead (optional)</label><input type="number" id="${prefix}MercyRuleLead" name="${prefix}MercyRuleLead" min="1" max="1000" step="1" placeholder="No mercy rule" value="${escapeHtml(terms.mercyRuleLead??"")}"><small>End the match when either team leads by this many points. Leave blank to disable.</small></div>`;
   }
   function readTournamentTiming(prefix) {
-    return {mode:"TIMED",matchMinutes:Number($("#"+prefix+"MatchMinutes").value),breakSeconds:Number($("#"+prefix+"BreakSeconds").value),betweenMatchesSeconds:Number($("#"+prefix+"BetweenMatchesSeconds").value),timeoutSeconds:Number($("#"+prefix+"TimeoutSeconds").value),timeoutsPerTeam:Number($("#"+prefix+"TimeoutsPerTeam").value)};
+    return {mode:"TIMED",matchMinutes:Number($("#"+prefix+"MatchMinutes").value),breakSeconds:Number($("#"+prefix+"BreakSeconds").value),betweenMatchesSeconds:Number($("#"+prefix+"BetweenMatchesSeconds").value),timeoutSeconds:Number($("#"+prefix+"TimeoutSeconds").value),timeoutsPerTeam:Number($("#"+prefix+"TimeoutsPerTeam").value),mercyRuleLead:parseMercyRuleLead($("#"+prefix+"MercyRuleLead").value)};
   }
   function numberOptions(min, max, label) {
     return Array.from({ length: max - min + 1 }, (_, index) => {
@@ -1756,7 +1756,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!name || !venue || !format) return toast("Enter a name and choose a venue and scoring preset.");
     const startTime = eventDates(state.event).startTime;
     const pointLimit = format === "Race-to" ? data.get("eventPointLimit") : "";
-    const settings = { name, startDate, endDate, startTime, venue, format, pointLimit, ...(state.event.eventType === "Paintball tournament" ? { matchTerms: readTournamentTiming("event") } : {}) };
+    let settings;try{settings = { name, startDate, endDate, startTime, venue, format, pointLimit, ...(state.event.eventType === "Paintball tournament" ? { matchTerms: readTournamentTiming("event") } : {}) };}catch(error){return toast(error.message);}
+    if(settings.matchTerms&&state.controller.matchTerms)state.controller.matchTerms.mercyRuleLead=settings.matchTerms.mercyRuleLead;
     if (settings.matchTerms) state.scheduleDraft.matchMinutes = Math.ceil(settings.matchTerms.matchMinutes + settings.matchTerms.betweenMatchesSeconds / 60);
     settings.fieldId = venueDirectory.find(field => field.name === venue)?.id || null;
     Object.assign(state.event, settings, { date: remoteEventDateLabel(settings) });
@@ -1925,6 +1926,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       },
       inactive: next ? {
         label: "Game " + next.gameNumber,
+        finishReason:next.finishReason,complete:!!next.complete,
         leftName: next.leftTeam,
         rightName: next.rightTeam,
         leftScore: next.leftScore,
@@ -1969,7 +1971,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const result = state.event?.coinResult;
     const controls = !state.event?.coinChallenge ? `<p>${state.event.source !== "PBN" ? "Final score saved on this device." : state.sync.error || state.sync.pending ? "Final score is saved on this device and waiting to reach GameTime." : "Final score saved to GameTime."}</p>` : result === "SETTLED" ? "<p>Official result saved. Paintballs settled.</p>" : result === "REVIEW" ? "<p>Official result saved. Awaiting review.</p>" : `<button type="button" class="primary wide" data-action="confirm-coin-result"${coinConfirming || state.sync.conflict ? " disabled" : ""}>${coinConfirming ? "Confirming." : "Confirm final score"}</button>`;
     const next = nextScheduledMatch();
-    return `<section class="arena-result"><h3>Match complete</h3><p>Final score ${state.controller.activeMatch.leftScore} - ${state.controller.activeMatch.rightScore}</p>${controls}${next && !state.event.coinChallenge ? `<button type="button" class="primary wide" data-action="next-match">NEXT: ${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</button>` : ""}<a class="companion-return" href="https://www.pbnetwork.tv/game-time">BACK TO GAMETIME</a></section>`;
+    return `<section class="arena-result"><h3>${state.controller.activeMatch.finishReason==="MERCY_RULE"?"Mercy rule · final score":"Match complete"}</h3><p>Final score ${state.controller.activeMatch.leftScore} - ${state.controller.activeMatch.rightScore}</p>${controls}${next && !state.event.coinChallenge ? `<button type="button" class="primary wide" data-action="next-match">NEXT: ${escapeHtml(next.left)} vs ${escapeHtml(next.right)}</button>` : ""}<a class="companion-return" href="https://www.pbnetwork.tv/game-time">BACK TO GAMETIME</a></section>`;
   }
   function showControllerTools() {
     const c = state.controller;
@@ -1981,7 +1983,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const remaining = Math.max(0, terms.timeoutsPerTeam - (c.timeoutsUsed?.[id] || 0));
       return '<button type="button" class="secondary" data-action="team-timeout" data-side="' + side + '"' + (!betweenPoints || c.breakMs < 10000 || !remaining || controllerEditingLocked() ? " disabled" : "") + ">" + escapeHtml(name) + " · " + remaining + " left</button>";
     }).join("") + "</div></section>" : "";
-    const rules = terms ? `<section class="controller-card"><h3>Match rules</h3><p>${terms.mode === 'TIMED' ? `${escapeHtml(terms.matchMinutes)} minute match clock` : `Race to ${escapeHtml(terms.raceTo)}`} · ${escapeHtml(terms.breakSeconds)}s between points</p><p>${escapeHtml(terms.timeoutsPerTeam)} timeout(s) per team · ${escapeHtml(terms.timeoutSeconds)}s each</p>${terms.betweenMatchesSeconds != null ? `<p>${escapeHtml(terms.betweenMatchesSeconds)}s between matches</p>` : ''}${terms.equipment ? `<p>${escapeHtml(terms.equipment)} · ${escapeHtml(terms.fieldType)}</p>` : ''}${terms.penaltyRules ? `<p>${escapeHtml(terms.penaltyRules)}</p>` : ''}</section>` : "";
+    const mercy=mercyRuleLead(state.event);
+    const rules = terms ? `<section class="controller-card"><h3>Match rules</h3><p>${mercy===null?"Mercy rule: off":"Mercy rule: "+mercy+"-point lead"}</p><p>${terms.mode === 'TIMED' ? `${escapeHtml(terms.matchMinutes)} minute match clock` : `Race to ${escapeHtml(terms.raceTo)}`} · ${escapeHtml(terms.breakSeconds)}s between points</p><p>${escapeHtml(terms.timeoutsPerTeam)} timeout(s) per team · ${escapeHtml(terms.timeoutSeconds)}s each</p>${terms.betweenMatchesSeconds != null ? `<p>${escapeHtml(terms.betweenMatchesSeconds)}s between matches</p>` : ''}${terms.equipment ? `<p>${escapeHtml(terms.equipment)} · ${escapeHtml(terms.fieldType)}</p>` : ''}${terms.penaltyRules ? `<p>${escapeHtml(terms.penaltyRules)}</p>` : ''}</section>` : mercy!==null?`<section class="controller-card"><h3>Match rules</h3><p>Mercy rule: ${mercy}-point lead</p></section>`:"";
     const upcoming = state.schedule.filter((match) => match.id !== c.activeMatch.id && !completedMatches(c)[match.id]).slice(0, 5);
     const schedule = upcoming.length ? '<section class="controller-card"><h3>Next up</h3>' + upcoming.map((match) => '<div class="list-row"><div><strong>' + escapeHtml(match.left) + " vs " + escapeHtml(match.right) + "</strong><small>" + escapeHtml(match.time) + " · " + escapeHtml(match.field) + "</small></div></div>").join("") + "</section>" : "";
     modalBody.innerHTML = "<h2>Event tools</h2>" + eventCodeControl() + timeouts + rules + schedule + '<div class="button-row"><button type="button" class="secondary" data-route="event-dashboard">Event setup</button><button type="button" class="secondary" data-route="master-schedule">Full schedule</button><button type="button" class="secondary" data-route="standings">Standings</button></div>';
@@ -2583,6 +2586,19 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (value === match[key]) return;
       snapshotController();
       match[key] = value;
+      if(mercyRuleReached(match,state.event)){
+        match.gameMs=c.gameMs;match.complete=true;match.finishReason="MERCY_RULE";c.activeAnchor=null;
+        c.completedMatches=completedMatches(c);state.standings=eventStandings(state.teams,c);
+        if(currentDeckStyle()==="split"&&c.inactiveMatch&&!c.inactiveMatch.complete){
+          [c.activeMatch,c.inactiveMatch]=[c.inactiveMatch,match];c.gameMs=c.activeMatch.gameMs;
+          c.breakMs=c.nextBreakMs??c.breakDefaultMs;delete c.nextBreakMs;c.phase="BREAK_RUNNING";c.lastAnnouncement=null;startAnchor("break",c.breakMs);
+        }else c.phase="MATCH_COMPLETE";
+        logAction("MATCH_COMPLETED",{matchId:match.id,finishReason:"MERCY_RULE"});
+      }else if(match.finishReason==="MERCY_RULE"){
+        delete match.finishReason;match.complete=false;match.complete=controllerMatchComplete(match);
+        if(!match.complete){c.phase="GAME_PAUSED";c.activeAnchor=null;delete c.completedMatches?.[match.id];}
+        c.completedMatches=completedMatches(c);state.standings=eventStandings(state.teams,c);
+      }
       logAction("MANUAL_SCORE_CORRECTION", { matchId: match.id, teamId: teamId2, side, delta });
     }
     renderController();
@@ -2624,6 +2640,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     renderController();
   }
   function controllerMatchComplete(match) {
+    if(mercyRuleReached(match,state.event)){match.finishReason="MERCY_RULE";return true;}
+    if(match.finishReason==="MERCY_RULE"){delete match.finishReason;match.complete=false;}
     if (match.complete) return true;
     const terms = state.controller?.matchTerms || state.event?.matchTerms;
     if (terms?.mode === "RACE_TO") {
@@ -2650,6 +2668,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       [c.activeMatch.leftPhysicalTeam, c.activeMatch.rightPhysicalTeam] = [c.activeMatch.rightPhysicalTeam, c.activeMatch.leftPhysicalTeam];
     }
     c.activeMatch.complete = controllerMatchComplete(c.activeMatch);
+    if(c.activeMatch.finishReason==="MERCY_RULE")logAction("MERCY_RULE_FINISH",{matchId:c.activeMatch.id,leftScore:c.activeMatch.leftScore,rightScore:c.activeMatch.rightScore});
     c.completedMatches = completedMatches(c);
     state.standings = eventStandings(state.teams, c);
     c.pointConfirmation = null;
@@ -2757,7 +2776,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function showScrimmageSetup(practiceOnly = false) {
     modalBody.dataset.practiceOnly = String(practiceOnly);
-    modalBody.innerHTML = `<h2>${practiceOnly ? "Practice clock" : "Start a Scrimmage"}</h2><p class="muted">${practiceOnly ? "Run a practice on this device. Create a GameTime scrimmage request from the home screen to arrange play with another PBN team." : "Choose your teams and format. Select a GameTime field to share this scrimmage with your crew."}</p><div class="field"><label for="scrimmageVenue">Venue</label><select id="scrimmageVenue"><option value="">Practice on this device</option></select></div><div class="field-grid"><div class="field"><label>Deck style</label><select id="scrimmageDeck"><option value="single">Single Deck (2 teams)</option><option value="split">Split Deck (4 teams)</option></select></div><div class="field"><label>Scoring format</label><select id="scrimmageFormat"><option value="race-to">Race-to</option><option value="uncapped">Uncapped points</option></select></div><div class="field"><label>Point limit</label><select id="scrimmagePointLimit">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}" ${n === 3 ? "selected" : ""}>${n} points</option>`).join("")}</select></div><div class="field"><label>Left team</label><input id="scrimmageLeft" value="TEAM 1" maxlength="24"></div><div class="field"><label>Right team</label><input id="scrimmageRight" value="TEAM 2" maxlength="24"></div><div id="splitDeckTeams" class="field-grid hidden"><div class="field"><label>Second match — left team</label><input id="scrimmageNextLeft" value="TEAM 3" maxlength="24"></div><div class="field"><label>Second match — right team</label><input id="scrimmageNextRight" value="TEAM 4" maxlength="24"></div></div></div><button class="primary wide" style="margin-top:16px" type="button" data-action="start-scrimmage">OPEN CONTROLLER</button>`;
+    modalBody.innerHTML = `<h2>${practiceOnly ? "Practice clock" : "Start a Scrimmage"}</h2><p class="muted">${practiceOnly ? "Run a practice on this device. Create a GameTime scrimmage request from the home screen to arrange play with another PBN team." : "Choose your teams and format. Select a GameTime field to share this scrimmage with your crew."}</p><div class="field"><label for="scrimmageVenue">Venue</label><select id="scrimmageVenue"><option value="">Practice on this device</option></select></div><div class="field-grid"><div class="field"><label>Deck style</label><select id="scrimmageDeck"><option value="single">Single Deck (2 teams)</option><option value="split">Split Deck (4 teams)</option></select></div><div class="field"><label>Scoring format</label><select id="scrimmageFormat"><option value="race-to">Race-to</option><option value="uncapped">Uncapped points</option></select></div><div class="field"><label>Point limit</label><select id="scrimmagePointLimit">${[1, 2, 3, 4, 5, 6, 7].map((n) => `<option value="${n}" ${n === 3 ? "selected" : ""}>${n} points</option>`).join("")}</select></div>${practiceOnly?'<div class="field"><label for="scrimmageMercyRuleLead">Mercy rule — point lead (optional)</label><input id="scrimmageMercyRuleLead" type="number" min="1" max="1000" step="1" placeholder="No mercy rule"><small>Leave blank to disable.</small></div>':""}<div class="field"><label>Left team</label><input id="scrimmageLeft" value="TEAM 1" maxlength="24"></div><div class="field"><label>Right team</label><input id="scrimmageRight" value="TEAM 2" maxlength="24"></div><div id="splitDeckTeams" class="field-grid hidden"><div class="field"><label>Second match — left team</label><input id="scrimmageNextLeft" value="TEAM 3" maxlength="24"></div><div class="field"><label>Second match — right team</label><input id="scrimmageNextRight" value="TEAM 4" maxlength="24"></div></div></div><button class="primary wide" style="margin-top:16px" type="button" data-action="start-scrimmage">OPEN CONTROLLER</button>`;
     modal.showModal();
     refreshScrimmageVenues();
     void loadVenueDirectory();
@@ -2874,7 +2893,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const teams = $("#newEventTeams").value.split(/\r?\n/).map(name => name.trim()).filter(Boolean);
     const eventId = `local-event-${crypto.randomUUID()}`;
     const fields = Array.from({length:fieldCount},(_,i)=>({id:`${eventId}-field-${i+1}`,name:`Field ${i+1}`,pitLeft:"Pit 1",pitRight:"Pit 2"}));
-    const matchTerms = readTournamentTiming("newEvent");
+    let matchTerms;try{matchTerms=readTournamentTiming("newEvent");}catch(error){return toast(error.message);}
     const slotMinutes = Math.ceil(matchTerms.matchMinutes + matchTerms.betweenMatchesSeconds / 60), draw = $("#newEventDraw").value;
     let schedule;
     try { schedule = teams.length ? scheduleTournament({pairs:tournamentPairings(teams,eventId,draw),fields,startDate:date,start:startTime,slotMinutes,restSlots:1}) : []; }
@@ -2918,13 +2937,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const right = $("#scrimmageRight").value.trim() || "TEAM 2";
     const format = $("#scrimmageFormat").value;
     const pointLimit = Number($("#scrimmagePointLimit").value);
+    let practiceMercy;try{practiceMercy=parseMercyRuleLead($("#scrimmageMercyRuleLead")?.value??"");}catch(error){return toast(error.message);}
     const deckStyle = $("#scrimmageDeck").value;
     const c = clone(defaultState.controller);
     const localEventId = `local-scrimmage-${crypto.randomUUID()}`;
     if (!parkActiveWorkspace()) return;
     state.activeEventId = localEventId;
     const date = localDateValue();
-    state.event = { id: localEventId, source: "local", eventType: "Paintball scrimmage", name: `${left} vs ${right}`, date, startDate: date, endDate: date, venue: "Local practice", format, pointLimit: format === "race-to" ? pointLimit : "", status: "Local" };
+    state.event = { id: localEventId, source: "local", eventType: "Paintball scrimmage", name: `${left} vs ${right}`, date, startDate: date, endDate: date, venue: "Local practice", format, pointLimit: format === "race-to" ? pointLimit : "", status: "Local",mercyRuleLead:practiceMercy };
     state.sync = clone(defaultState.sync);
     if (venue) {
       state.event.venue = venue.name;

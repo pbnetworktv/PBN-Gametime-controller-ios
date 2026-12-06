@@ -22,3 +22,20 @@ export function useTeamTimeout(controller,terms,side,remaining,atTap=remaining){
  const used=controller.timeoutsUsed?.[teamId]||0;if(used>=terms.timeoutsPerTeam)throw new Error('This team has no timeouts remaining.');
  const next=structuredClone(controller);next.timeoutsUsed={...next.timeoutsUsed,[teamId]:used+1};next.breakMs=remaining+terms.timeoutSeconds*1000;return next;
 }
+
+/** Mercy is an optional positive, whole-point difference (not a race-to score). */
+export function parseMercyRuleLead(value){
+ if(value==null||String(value).trim()==="")return null;
+ const lead=Number(value);
+ if(!Number.isInteger(lead)||lead<1||lead>1000)throw Error("Enter a whole-number mercy lead from 1 to 1000, or leave it blank.");
+ return lead;
+}
+export function mercyRuleLead(event){
+ if(!event||event.coinChallenge||event.agreementRevision||!(event.eventType==="Paintball tournament"||event.source==="local"))return null;
+ const lead=event.matchTerms?.mercyRuleLead??(event.source==="local"&&!event.matchTerms?event.mercyRuleLead:undefined);
+ return typeof lead==="number"&&Number.isInteger(lead)&&lead>=1&&lead<=1000?lead:null;
+}
+export function mercyRuleReached(match,event){
+ const lead=mercyRuleLead(event);
+ return lead!==null&&Number.isInteger(match?.leftScore)&&Number.isInteger(match?.rightScore)&&Math.abs(match.leftScore-match.rightScore)>=lead;
+}

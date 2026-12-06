@@ -22,7 +22,7 @@ export function isFinalBreakCountdown(milliseconds) {
 function inactiveMarkup(match) {
   if (!match) return "";
   return `<section class="arena-inactive" aria-label="${escape(match.label || "Game 2")}, inactive">
-    <div class="arena-inactive-heading"><strong>${escape(match.label || "Game 2")}</strong><span>Inactive</span></div>
+    <div class="arena-inactive-heading"><strong>${escape(match.label || "Game 2")}</strong><span>${match.finishReason==="MERCY_RULE"?"Mercy rule · final":match.complete?"Final":"Inactive"}</span></div>
     <div class="arena-inactive-match">
       <div class="arena-inactive-team"><span title="${escape(match.leftName)}">${escape(match.leftName)}</span><strong>${escape(match.leftScore)}</strong></div>
       <span class="arena-inactive-clock" aria-label="Remaining game time ${escape(match.clock)}">${escape(match.clock)}</span>
