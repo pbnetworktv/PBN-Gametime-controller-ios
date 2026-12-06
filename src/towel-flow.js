@@ -19,7 +19,10 @@ export function captainTimeout(controller,terms,teamId,remainingMs,metadata={}){
   if(!match||![match.leftTeamId,match.rightTeamId].includes(teamId))throw Error('Choose a team in the active match.');
   const side=teamId===match.leftPhysicalTeamId?'left':teamId===match.rightPhysicalTeamId?'right':null;
   if(!side)throw Error('The team is not assigned to a pit.');
-  const next=useTeamTimeout(controller,terms,side,remainingMs);
+  const anchor = controller.activeAnchor;
+  const atTap = Number.isFinite(metadata.timeoutAt) && anchor?.kind === "break"
+    ? anchor.startingMs - Math.max(0, metadata.timeoutAt - anchor.startedAt) : remainingMs;
+  const next = useTeamTimeout(controller, terms, side, remainingMs, atTap);
   if(next.phase==='BREAK_RUNNING')next.activeAnchor={kind:'break',startedAt:metadata.nowMs??Date.now(),startingMs:next.breakMs};
   next.lastTeamTimeout={id:metadata.id,matchId:match.id,teamId,teamName:teamId===match.leftTeamId?match.leftTeam:match.rightTeam,at:metadata.at??new Date().toISOString(),source:metadata.source??'OPERATOR'};
   return next;

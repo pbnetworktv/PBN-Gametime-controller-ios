@@ -58,4 +58,7 @@ test('field timeout cutoff is inclusive at ten seconds',()=>{
  const c=controller();c.phase='BREAK_RUNNING';const terms={timeoutsPerTeam:1,timeoutSeconds:45};
  assert.equal(captainTimeout(c,terms,'a',10000).breakMs,55000);
  assert.throws(()=>captainTimeout(c,terms,'a',9999),/10 seconds/);
+ c.activeAnchor={kind:'break',startedAt:1000,startingMs:11000};
+ const delivered=captainTimeout(c,terms,'a',9150,{timeoutAt:2000,nowMs:2850});
+ assert.equal(delivered.breakMs,54150);assert.equal(delivered.timeoutsUsed.a,1);
 });
