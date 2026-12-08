@@ -17,3 +17,21 @@ test('shared Match Control connects automatically without opening equipment setu
  assert.equal(h.window.document.querySelector('[data-action="create-field-link"][data-role="TOWEL"]'),null);
  }finally{h.close();}
 });
+test('field TV opens at event scope without loading team assignments or creating per-team links',async()=>{
+ const h=await controllerHarness(r=>r.path.endsWith('/connections')?response({links:[],requests:[]}):undefined);
+ try {
+  const s=h.local('shared-tournament'), doc=h.window.document;
+  s.event.source='PBN';s.event.privateShowcase=true;
+  h.api.route('live-controller');await settle();
+  doc.querySelector('[data-action="field-connections"]').click();
+  const panel=doc.querySelector('#modalBody');
+  const link=panel.querySelector('a');
+  assert.equal(new URL(link.href).search,'?event=shared-tournament');
+  assert.equal(new URL(link.href).pathname,'/game-time/pit-monitor');
+  assert.equal(panel.querySelector('select, [data-action="create-field-link"], [data-action="load-tv-links"]'),null);
+  assert.ok(!h.requests.some(r=>r.path.endsWith('/registrations')||r.body?.action==='CREATE'));
+  doc.querySelector('#modal').close();
+  doc.querySelector('[data-action="event-tools"]').click();
+  assert.ok(panel.querySelector('[data-action="captain-access"]'));
+ } finally {h.close();}
+});

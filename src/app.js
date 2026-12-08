@@ -530,6 +530,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       staffMineView = null;
     }
     accountGeneration += 1;
+    fieldLinkUrls.clear();
     fieldManager.reset();
     organizerManager.reset(); permanentDelete.reset(); newEventRegistrationDraft = null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
@@ -1983,7 +1984,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       syncMarkup: connectionStatusButton() + (state.event?.privateShowcase ? '<div class="showcase-operator"><strong>PRIVATE SHOWCASE \xB7 ' + (state.event.showcaseMode === "CONTROLLER" ? "Teams simulated" : state.event.showcaseMode === "GAMETIME" ? "Controller simulated in GameTime" : "Simulation off") + '</strong><button type="button" data-action="showcase-controller">SHOWCASE THIS CONTROLLER</button><small>Simulated captains call timeouts between points and towel during live play. Referee decisions remain yours.</small></div>' : ""),
       timeoutEnabled: !controllerEditingLocked() && ["READY", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase) && c.breakMs >= 10000 && Boolean(terms?.timeoutsPerTeam),
       hasTimeouts: Boolean(c.matchTerms || state.event.matchTerms),
-      hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms),
+      hasEventTools: state.session?.type === "event" || Boolean(state.event?.matchTerms) || (!playerController && state.event?.source === "PBN"),
       completionMarkup: c.phase === "MATCH_COMPLETE" ? controllerCompletionPanel() : ""
     };
     page(renderControllerView(view), null, "controller-screen arena-screen");
@@ -2013,7 +2014,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const rules = terms ? `<section class="controller-card"><h3>Match rules</h3><p>${mercy===null?"Mercy rule: off":"Mercy rule: "+mercy+"-point lead"}</p><p>${terms.mode === 'TIMED' ? `${escapeHtml(terms.matchMinutes)} minute match clock` : `Race to ${escapeHtml(terms.raceTo)}`} · ${escapeHtml(terms.breakSeconds)}s between points</p><p>${escapeHtml(terms.timeoutsPerTeam)} timeout(s) per team · ${escapeHtml(terms.timeoutSeconds)}s each</p>${terms.betweenMatchesSeconds != null ? `<p>${escapeHtml(terms.betweenMatchesSeconds)}s between matches</p>` : ''}${terms.equipment ? `<p>${escapeHtml(terms.equipment)} · ${escapeHtml(terms.fieldType)}</p>` : ''}${terms.penaltyRules ? `<p>${escapeHtml(terms.penaltyRules)}</p>` : ''}</section>` : mercy!==null?`<section class="controller-card"><h3>Match rules</h3><p>Mercy rule: ${mercy}-point lead</p></section>`:"";
     const upcoming = state.schedule.filter((match) => match.id !== c.activeMatch.id && !completedMatches(c)[match.id]).slice(0, 5);
     const schedule = upcoming.length ? '<section class="controller-card"><h3>Next up</h3>' + upcoming.map((match) => '<div class="list-row"><div><strong>' + escapeHtml(match.left) + " vs " + escapeHtml(match.right) + "</strong><small>" + escapeHtml(match.time) + " · " + escapeHtml(match.field) + "</small></div></div>").join("") + "</section>" : "";
-    modalBody.innerHTML = "<h2>Event tools</h2>" + eventCodeControl() + timeouts + rules + schedule + '<div class="button-row"><button type="button" class="secondary" data-route="event-dashboard">Event setup</button><button type="button" class="secondary" data-route="master-schedule">Full schedule</button><button type="button" class="secondary" data-route="standings">Standings</button></div>';
+    modalBody.innerHTML = "<h2>Event tools</h2>" + eventCodeControl() + timeouts + rules + schedule + (!playerController && state.event?.source === "PBN" ? '<button type="button" class="secondary wide" data-action="captain-access">GameTime captain access</button>' : '') + '<div class="button-row"><button type="button" class="secondary" data-route="event-dashboard">Event setup</button><button type="button" class="secondary" data-route="master-schedule">Full schedule</button><button type="button" class="secondary" data-route="standings">Standings</button></div>';
     modal.showModal();
   }
   function renderStandings() {
@@ -2491,46 +2492,84 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if(![left,right].every(id=>fieldRegisteredEntries.some(e=>e.id===id&&String(e.divisionId||'')===String(row.divisionId||''))))return toast("Choose entries from this match’s division.");
     row.leftEntryId=left;row.rightEntryId=right;match.leftEntryId=left;match.rightEntryId=right;
     logAction("CAPTAIN_ENTRIES_ASSIGNED",{matchId:match.id,leftEntryId:left,rightEntryId:right});
-    await flushControllerSync();renderFieldConnections();if(state.sync.pending||state.sync.error||state.sync.conflict)return toast("Assignments are not synced yet. Reconnect and save before using captain controls.");toast("GameTime team assignments saved.");
+    const panel = $('#fieldConnectionStatus');
+    await flushControllerSync();if(panel?.isConnected && modal.open)renderFieldConnections();if(state.sync.pending||state.sync.error||state.sync.conflict)return toast("Assignments are not synced yet. Reconnect and save before using captain controls.");toast("GameTime team assignments saved.");
   }
   function fieldConnectionMarkup(){
     const match=state.controller.activeMatch;
     const shared=state.event?.source==='PBN';
     const assignment=match&&shared?'<section><h3>GameTime captain access</h3><p>Captains use their event dashboard in GameTime. Select the registered entry for each team in this match. Only current team Coaches can send towel and timeout requests.</p>'+selectField('captainLeftEntry',match.leftTeam,[['','Choose registered team'],...fieldRegisteredEntries.map(e=>[e.id,e.name+' · '+e.id.slice(-6)])],match.leftEntryId||'')+selectField('captainRightEntry',match.rightTeam,[['','Choose registered team'],...fieldRegisteredEntries.map(e=>[e.id,e.name+' · '+e.id.slice(-6)])],match.rightEntryId||'')+'<button class="secondary wide" type="button" data-action="assign-captain-entries">SAVE TEAM ASSIGNMENTS</button></section>':'';
-    return '<h2>Pit screens & GameTime controls</h2><p>Internet access is required on every device. Keep this operator’s Match Control open and connected. TV links expire after 12 hours.</p>'+(!shared?'<p>Save this event to GameTime first to connect devices.</p><button type="button" class="primary wide" data-action="publish-event">SAVE EVENT TO GAMETIME</button>':'<div class="button-row"><button type="button" class="primary" data-action="create-field-link" data-role="PIT">ADD PIT SCREEN</button></div>'+assignment+fieldLinks.filter(link=>!link.revoked&&link.expiresAt>Date.now()).map(link=>{
-      const url=fieldLinkUrls.get(link.id),name=link.role==='PIT'?'Pit display':('Captain controls · '+(link.teamId===match?.leftTeamId?match.leftTeam:link.teamId===match?.rightTeamId?match.rightTeam:'Previous match'));
-      return '<section class="field-link-row"><strong>'+escapeHtml(name)+'</strong><small>Expires '+escapeHtml(new Date(link.expiresAt).toLocaleTimeString())+'</small>'+(url?'<input readonly aria-label="Private field connection link" value="'+escapeHtml(url)+'"><button type="button" class="secondary" data-action="copy-field-link" data-link-id="'+escapeHtml(link.id)+'">COPY LINK</button>':'<p>Link is hidden after reopening. Revoke and create another if needed.</p>')+'<button type="button" class="danger" data-action="revoke-field-link" data-link-id="'+escapeHtml(link.id)+'">REVOKE</button></section>';
-    }).join(''))+'<p class="field-connection-state" id="fieldConnectionStatus" role="status">'+(state.sync.error?'Match sync needs attention.':shared?'Opening field connections…':'Local practice stays on this device.')+'</p>';
+    const legacy = fieldLinks.filter(link => link.role === 'TOWEL' && !link.revoked && link.expiresAt > Date.now()).map(link =>
+      '<section class="field-link-row"><strong>Captain control link</strong><button type="button" class="danger" data-action="revoke-field-link" data-link-id="'+escapeHtml(link.id)+'">Revoke</button></section>').join('');
+    return (assignment || '<h2>GameTime captain access</h2><p>Select a scheduled match to assign captains.</p>') + legacy + '<p id="fieldConnectionStatus" role="status"></p>';
   }
-  function renderFieldConnections(){modalBody.dataset.fieldConnections=state.activeEventId;modalBody.innerHTML=fieldConnectionMarkup();modal.showModal();}
+  function renderFieldConnections(){modalBody.innerHTML=fieldConnectionMarkup();modal.showModal();}
   async function showFieldConnections(){
     fieldLinks=[];fieldRegisteredEntries=[];renderFieldConnections();
     if(state.event?.source!=='PBN')return;
-    const eventId=state.activeEventId;
-    try{const result=await fieldRequest(null,'GET');fieldLinks=result.links;
-      const session=await readSecureSession();const registrations=await authRequest('/api/game-time/player/community-events/'+encodeURIComponent(eventId)+'/registrations',{},session.token).catch(()=>({entries:[]}));if(state.activeEventId!==eventId)return;fieldRegisteredEntries=registrations.entries.filter(e=>e.kind==='TEAM'&&e.teamId); state.connection.fieldDevices ||= {};state.connection.fieldDevices[eventId]=true;save();if(modal.open&&modalBody.dataset.fieldConnections===eventId){renderFieldConnections();const status=$('#fieldConnectionStatus');if(status)status.textContent='Ready to connect. Keep Match Control open.';}}
-    catch(error){if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent=error.message;}
+    const eventId=state.activeEventId, generation=accountGeneration, panel=$('#fieldConnectionStatus');
+    try{const result=await fieldRequest(null,'GET');
+      if(!modal.open || !panel?.isConnected)return;fieldLinks=result.links;
+      const session=await readSecureSession();const registrations=await authRequest('/api/game-time/player/community-events/'+encodeURIComponent(eventId)+'/registrations',{},session.token).catch(()=>({entries:[]}));if(state.activeEventId!==eventId||generation!==accountGeneration||!modal.open||!panel.isConnected)return;fieldRegisteredEntries=registrations.entries.filter(e=>e.kind==='TEAM'&&e.teamId); state.connection.fieldDevices ||= {};state.connection.fieldDevices[eventId]=true;save();if(modal.open&&$('#fieldConnectionStatus') && state.activeEventId===eventId){renderFieldConnections();const status=$('#fieldConnectionStatus');if(status)status.textContent='';}}
+    catch(error){if(panel?.isConnected)panel.textContent=error.message;}
   }
-  async function createFieldLink(role,teamId){
-    if(fieldPollBusy)return toast('The field connection is updating. Try again.');
-    fieldPollBusy=true;
-    try{
-      await flushControllerSync();
-      if(state.sync.pending||state.sync.inFlight||state.sync.error||state.sync.conflict)throw Error('Save the latest match successfully before creating a connection.');
-      const result=await fieldRequest({action:'CREATE',role,teamId});
-      const url=new URL(role==="PIT"?'/game-time-controller/pit-monitor.html':'/game-time-controller/field-screen.html',authApiOrigin());
-      url.hash=new URLSearchParams({event:state.activeEventId,key:result.token}).toString();
-      fieldLinkUrls.set(result.link.id,url.href);fieldLinks.push(result.link);
-      state.connection.fieldDevices ||= {};state.connection.fieldDevices[state.activeEventId]=true;save();renderFieldConnections();
-      if($('#fieldConnectionStatus'))$('#fieldConnectionStatus').textContent='Copy this private link to the intended device. It is shown only during this session.';
-    }catch(error){toast(error.message);}finally{fieldPollBusy=false;}
+  function showPitMonitor(){
+    const eventId = state.activeEventId;
+    const shared = state.event?.source === 'PBN';
+    const url = new URL('/game-time/pit-monitor', authApiOrigin());
+    url.searchParams.set('event', eventId);
+    modalBody.innerHTML = '<h2>TV pit monitor</h2><p>Every TV follows the active set on this field, including deck changes and the next match.</p>' + (shared
+      ? '<p>On PBN TV, sign in with your operator account and select <strong>' + escapeHtml(state.event.name) + '</strong> from your events.</p><a class="primary wide pit-monitor-link" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(url.href) + '">Open pit monitor</a>' +
+        (state.event.privateShowcase ? '' : '<details class="pit-monitor-options"><summary>TV browser link</summary><p>Use one read-only link on any TV browser for up to 12 hours.</p><div id="pitBrowserLinks"><button type="button" class="secondary" data-action="load-tv-links">Manage TV link</button></div></details>')
+      : '<p>Save this event to GameTime to make the live scoreboard available on a TV.</p><button type="button" class="primary wide" data-action="publish-event">Save event to GameTime</button>');
+    modal.showModal();
+  }
+  let tvLinkBusy = false;
+  function pitLinkList(links){
+    const active = links.filter(link => link.role === 'PIT' && !link.revoked && link.expiresAt > Date.now());
+    const current = active.find(link => fieldLinkUrls.has(link.id));
+    const row = link => '<button type="button" class="secondary" data-action="revoke-field-link" data-link-id="'+escapeHtml(link.id)+'">Close link expiring '+escapeHtml(new Date(link.expiresAt).toLocaleTimeString())+'</button>';
+    return (current ? '<div class="button-row"><a class="primary pit-monitor-link" target="_blank" rel="noopener noreferrer" href="'+escapeHtml(fieldLinkUrls.get(current.id))+'">Open TV link</a><button type="button" class="secondary" data-action="copy-field-link" data-link-id="'+escapeHtml(current.id)+'">Copy TV link</button></div><input readonly aria-label="TV browser link" value="'+escapeHtml(fieldLinkUrls.get(current.id))+'">'
+      : '<button type="button" class="secondary" data-action="create-field-link">Create TV link</button>') + active.map(row).join('');
+  }
+  async function manageTvLinks(create = false){
+    const panel = $('#pitBrowserLinks');
+    if (!panel || tvLinkBusy || state.event?.privateShowcase) return;
+    const eventId = state.activeEventId, generation = accountGeneration;
+    tvLinkBusy = true;
+    panel.textContent = create ? 'Creating TV link…' : 'Loading TV links…';
+    try {
+      if (create) {
+        await flushControllerSync();
+        if (eventId !== state.activeEventId || generation !== accountGeneration || !panel.isConnected) return;
+        if (state.sync.pending || state.sync.inFlight || state.sync.error || state.sync.conflict) throw Error('Sync the match before creating a TV link.');
+        const result = await fieldRequest({action:'CREATE', role:'PIT'});
+        const url = new URL('/game-time-controller/pit-monitor.html',authApiOrigin());
+        url.hash = new URLSearchParams({event:eventId,key:result.token}).toString();
+        fieldLinkUrls.set(result.link.id,url.href);
+        fieldLinks = [result.link,...fieldLinks];
+      } else {
+        const result = await fieldRequest(null,'GET');
+        fieldLinks = result.links;
+      }
+      panel.innerHTML = pitLinkList(fieldLinks);
+    } catch(error) {
+      panel.innerHTML = '<p role="status">'+escapeHtml(error.message)+'</p><button type="button" class="secondary" data-action="load-tv-links">Retry</button>';
+    } finally { tvLinkBusy = false; }
   }
   async function revokeFieldLink(linkId){
-    try{await fieldRequest({action:'REVOKE',linkId});fieldLinks=fieldLinks.filter(l=>l.id!==linkId);fieldLinkUrls.delete(linkId);renderFieldConnections();toast('Field connection revoked.');}catch(error){toast(error.message);}
+    const panel = $('#pitBrowserLinks'), captain = $('#fieldConnectionStatus');
+    try {
+      await fieldRequest({action:'REVOKE',linkId});
+      fieldLinks=fieldLinks.filter(l=>l.id!==linkId);fieldLinkUrls.delete(linkId);
+      if(panel?.isConnected)panel.innerHTML=pitLinkList(fieldLinks);
+      else if(captain?.isConnected)renderFieldConnections();
+      toast('Link closed.');
+    } catch(error){toast(error.message);}
   }
   async function copyFieldLink(linkId){
     const url=fieldLinkUrls.get(linkId);if(!url)return;
-    try{await navigator.clipboard.writeText(url);toast('Private device link copied.');}catch{toast('Select and copy the link shown above.');}
+    try{await navigator.clipboard.writeText(url);toast('TV link copied.');}catch{toast('Select and copy the TV link shown here.');}
   }
   async function pollFieldConnections() {
     if (playerController || fieldPollBusy || document.hidden || state.route !== "live-controller" || !state.authenticated || state.event?.source !== "PBN" || controllerEditingLocked()) return;
@@ -3157,6 +3196,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!parkActiveWorkspace() && !force) return;
     save();
     accountGeneration += 1;
+    fieldLinkUrls.clear();
     fieldManager.reset();
     organizerManager.reset(); permanentDelete.reset(); newEventRegistrationDraft=null;
     managerLeagueFilter = ""; managerMatchFilter = "all";
@@ -3456,8 +3496,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } else if (action === "pause") pauseClock();
     else if (action === "base") base();
     else if (action === "manual-towel") {const match=state.controller.activeMatch;if(match)manualTowel(startingEnd(match,button.dataset.side));}
-    else if (action === "field-connections" && !playerController) void showFieldConnections();
-    else if (action === "create-field-link") void createFieldLink(button.dataset.role, button.dataset.teamId);
+    else if (action === "field-connections" && !playerController) showPitMonitor();
+    else if (action === "captain-access" && !playerController) void showFieldConnections();
+    else if (action === "load-tv-links" && !playerController) void manageTvLinks();
+    else if (action === "create-field-link" && !playerController) void manageTvLinks(true);
     else if (action === "revoke-field-link") void revokeFieldLink(button.dataset.linkId);
     else if (action === "copy-field-link") void copyFieldLink(button.dataset.linkId);
     else if (action === "select-point-team") selectPointTeam(button.dataset.side);

@@ -100,7 +100,7 @@ export function renderControllerView(view) {
     </div>
     <div class="arena-towel-controls" role="group" aria-label="Pit controls">${pitCalls("left")}${pitCalls("right")}</div>
     ${view.towelNotice ? `<p class="arena-towel-notice" role="alert">${escape(view.towelNotice)}</p>` : ""}
-    ${view.fieldConnections===false?"":'<button type="button" class="arena-button arena-connections" data-action="field-connections">Pit screens & GameTime controls</button>'}
+    ${view.fieldConnections===false?"":'<button type="button" class="arena-button arena-connections" data-action="field-connections">TV pit monitor</button>'}
     <div class="arena-point-type"><p id="arenaPointTypeLabel">Point type</p><div class="arena-type-options" role="group" aria-labelledby="arenaPointTypeLabel">${types.map(([kind, label]) => `<button type="button" class="arena-button arena-type-button${selectedType === kind ? " is-selected" : ""}" data-action="point-type" data-kind="${kind}" aria-pressed="${selectedType === kind}"${disabled(view.typeEnabled && !view.settled && (kind==="none"||["left","right"].includes(view.selectedTeam)))}>${label}</button>`).join("")}</div></div>
 
     ${reviewing?`<div class="arena-review" role="status"><strong>${view.selectedTeam?"Award 1 point to "+escape(active[view.selectedTeam+"Name"]):"Select the team receiving the point, or choose No point."}</strong></div>`:""}
