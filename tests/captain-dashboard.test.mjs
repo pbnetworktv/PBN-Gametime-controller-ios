@@ -35,3 +35,21 @@ test('field TV opens at event scope without loading team assignments or creating
   assert.ok(panel.querySelector('[data-action="captain-access"]'));
  } finally {h.close();}
 });
+test('an operator can connect a Roku directly from the pit monitor with the code on the TV',async()=>{
+ const h=await controllerHarness(r=>r.path==='/api/game-time/operator-monitor'?response({claimed:true}):undefined);
+ try {
+  const s=h.local('field-demo'), doc=h.window.document;
+  s.event.source='PBN';s.event.privateShowcase=true;
+  h.api.route('live-controller');await settle();
+  doc.querySelector('[data-action="field-connections"]').click();
+  const input=doc.querySelector('#rokuCode'), connect=doc.querySelector('[data-action="connect-roku"]');
+  input.value='123';connect.click();
+  assert.match(doc.querySelector('#rokuStatus').textContent,/six-digit/);
+  input.value='012345';input.dispatchEvent(new h.window.KeyboardEvent('keydown',{key:'Enter',bubbles:true}));await settle();
+  const calls=h.requests.filter(r=>r.path==='/api/game-time/operator-monitor');
+  assert.equal(calls.length,1);assert.equal(new URL(calls[0].url).search,'?event=field-demo');
+  assert.deepEqual(calls[0].body,{action:'PAIR_ROKU',code:'012345'});
+  assert.match(doc.querySelector('#rokuStatus').textContent,/Press OK/);
+  assert.equal(input.value,'');
+ } finally {h.close();}
+});

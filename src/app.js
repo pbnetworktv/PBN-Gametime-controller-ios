@@ -2519,11 +2519,40 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const url = new URL('/game-time/pit-monitor', authApiOrigin());
     url.searchParams.set('event', eventId);
     modalBody.innerHTML = '<h2>TV pit monitor</h2><p>Every TV follows the active set on this field, including deck changes and the next match.</p>' + (shared
-      ? '<p>On PBN TV, sign in with your operator account and select <strong>' + escapeHtml(state.event.name) + '</strong> from your events.</p><a class="primary wide pit-monitor-link" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(url.href) + '">Open pit monitor</a>' +
+      ? '<p>On PBN TV, sign in with your operator account and select <strong>' + escapeHtml(state.event.name) + '</strong> from your events.</p>' +
+        '<section class="roku-connect"><h3>Connect Roku</h3><p>On PBN TV, choose “Pair a field display with a code.”</p><label for="rokuCode">Six-digit TV code</label><input id="rokuCode" type="text" inputmode="numeric" maxlength="6" autocomplete="off" placeholder="000000"><button type="button" class="primary wide" data-action="connect-roku">Connect Roku</button><p id="rokuStatus" role="status"></p></section><a class="primary wide pit-monitor-link" target="_blank" rel="noopener noreferrer" href="' + escapeHtml(url.href) + '">Open pit monitor</a>' +
         (state.event.privateShowcase ? '' : '<details class="pit-monitor-options"><summary>TV browser link</summary><p>Use one read-only link on any TV browser for up to 12 hours.</p><div id="pitBrowserLinks"><button type="button" class="secondary" data-action="load-tv-links">Manage TV link</button></div></details>')
       : '<p>Save this event to GameTime to make the live scoreboard available on a TV.</p><button type="button" class="primary wide" data-action="publish-event">Save event to GameTime</button>');
     modal.showModal();
   }
+  async function connectRoku(button){
+    const input=$('#rokuCode'), status=$('#rokuStatus');
+    if (!input || !status || button.disabled) return;
+    const code=input.value.trim();
+    if (!/^[0-9]{6}$/.test(code)) {
+      status.textContent='Enter the six-digit code shown on the Roku.';
+      input.focus();
+      return;
+    }
+    const eventId=state.activeEventId, generation=accountGeneration;
+    button.disabled=true;
+    status.textContent='Connecting…';
+    try {
+      const session=await readSecureSession();
+      if (!button.isConnected || !modal.open || generation!==accountGeneration || eventId!==state.activeEventId) return;
+      if (!hasMemberSession(session)) throw Error('Sign in with the event operator account.');
+      await authRequest('/api/game-time/operator-monitor?event='+encodeURIComponent(eventId),{method:'POST',body:JSON.stringify({action:'PAIR_ROKU',code})},session.token);
+      status.textContent='Press OK on the Roku to confirm this event.';
+      input.value='';
+    } catch(error) { status.textContent=error.message; }
+    finally { button.disabled=false; }
+  }
+  modalBody.addEventListener('keydown',event=>{
+    if (event.key==='Enter' && event.target.id==='rokuCode') {
+      event.preventDefault();
+      modalBody.querySelector('[data-action="connect-roku"]')?.click();
+    }
+  });
   let tvLinkBusy = false;
   function pitLinkList(links){
     const active = links.filter(link => link.role === 'PIT' && !link.revoked && link.expiresAt > Date.now());
@@ -3497,6 +3526,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     else if (action === "base") base();
     else if (action === "manual-towel") {const match=state.controller.activeMatch;if(match)manualTowel(startingEnd(match,button.dataset.side));}
     else if (action === "field-connections" && !playerController) showPitMonitor();
+    else if (action === "connect-roku" && !playerController) void connectRoku(button);
     else if (action === "captain-access" && !playerController) void showFieldConnections();
     else if (action === "load-tv-links" && !playerController) void manageTvLinks();
     else if (action === "create-field-link" && !playerController) void manageTvLinks(true);
