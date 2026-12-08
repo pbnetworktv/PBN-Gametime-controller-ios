@@ -1,12 +1,22 @@
 import AVFoundation
 import Capacitor
 import Foundation
+import UIKit
 
 @objc(PBNControllerAudioPlugin)
 public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynthesizerDelegate, AVAudioPlayerDelegate {
     public let identifier = "PBNControllerAudioPlugin"
     public let jsName = "PBNControllerAudio"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "openVenue", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "closeVenue", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "venueStatus", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "venueSettings", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "beginMic", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "releaseMic", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "renewMic", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "chooseOutput", returnType: CAPPluginReturnPromise),
+        CAPPluginMethod(name: "testBuzzer", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "prepare", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "speak", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "play", returnType: CAPPluginReturnPromise),
@@ -23,7 +33,136 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
     private var playerDeadlines: [String: DispatchWorkItem] = [:]
     private var observers: [NSObjectProtocol] = []
 
+    private let microphone = VenueMicrophone()
+    private var scope: String?
+    private let defaults = UserDefaults.standard
+    private var inputs: [String: Float] = [:]
+    private var playingOfficial: Bool { utterance != nil || players["voice"] != nil || players["cue"] != nil }
+    private func setting(_ key: String, _ fallback: Float) -> Float {
+        let value = defaults.object(forKey: "pbn.venue." + key) as? NSNumber
+        return min(1, max(0, value?.floatValue ?? fallback))
+    }
+    private func updateMix() {
+        microphone.official = playingOfficial
+        microphone.gain = setting("gain", 0.5)
+        let music = setting("music", 1)
+        let duck = playingOfficial ? Float(0) : microphone.token == nil ? 1 : setting("duck", 0.2)
+        let general = players["anthem"] == nil ? music * duck : 0
+        for (name, multiplier) in [("music", general), ("anthem", music * duck)] {
+            players[name]?.setVolume((inputs[name] ?? 1) * multiplier, fadeDuration: duck < 1 ? 0.06 : 0.35)
+        }
+        // Game Time's existing menu music player shares this device session.
+        NotificationCenter.default.post(name: Notification.Name("PBNVenueMix"), object: nil,
+            userInfo: ["level": scope == nil ? Float(1) : general, "active": scope != nil])
+    }
+
+    @objc func openVenue(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard let scope = call.getString("scope"), !scope.isEmpty else { call.reject("Missing controller."); return }
+            if self.scope != scope { self.microphone.stop("") }
+            self.scope = scope
+            self.updateMix()
+            call.resolve(self.microphone.status)
+        }
+    }
+    @objc func closeVenue(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.scope == call.getString("scope") {
+                self.microphone.stop("")
+                self.scope = nil
+                self.cancelPlayer(channel: "test", code: "CANCELLED", message: "Controller closed.")
+                self.cancelPlayer(channel: "anthem", code: "CANCELLED", message: "Controller closed.")
+                self.cancelPlayer(channel: "music", code: "CANCELLED", message: "Controller closed.")
+                self.updateMix()
+                self.restoreOutputIfIdle()
+            }
+            call.resolve()
+        }
+    }
+    private func restoreOutputIfIdle() {
+        let session = AVAudioSession.sharedInstance()
+        guard microphone.token == nil, !playingOfficial, session.category == .playAndRecord,
+              scope == nil || !(microphone.status["external"] as? Bool ?? false) else { return }
+        try? session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+    }
+    @objc func venueStatus(_ call: CAPPluginCall) {
+        DispatchQueue.main.async { call.resolve(self.microphone.status) }
+    }
+    @objc func venueSettings(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.scope != nil, self.scope == call.getString("scope") else { call.reject("Controller closed."); return }
+            for key in ["gain", "music", "announcement", "duck"] {
+                if let value = call.getDouble(key), value.isFinite {
+                    self.defaults.set(min(1, max(0, value)), forKey: "pbn.venue." + key)
+                }
+            }
+            self.updateMix()
+            call.resolve()
+        }
+    }
+    @objc func beginMic(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.scope != nil, self.scope == call.getString("scope"), let hold = call.getString("hold"), !hold.isEmpty else {
+                call.reject("Open an operator controller to speak."); return
+            }
+            do { try self.microphone.begin(hold); call.resolve(self.microphone.status) }
+            catch { self.restoreOutputIfIdle(); call.reject(error.localizedDescription, "MIC_UNAVAILABLE", error) }
+        }
+    }
+    @objc func releaseMic(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if self.microphone.token == call.getString("hold") { self.microphone.stop("") }
+            call.resolve()
+        }
+    }
+    @objc func renewMic(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            if let hold = call.getString("hold") { self.microphone.renew(hold) }
+            call.resolve(self.microphone.status)
+        }
+    }
+    @objc func chooseOutput(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.scope != nil, self.scope == call.getString("scope"), let parent = self.bridge?.viewController, parent.presentedViewController == nil else {
+                call.reject("Close the current dialog and try again."); return
+            }
+            self.microphone.stop("")
+            let picker = VenueOutputPicker()
+            picker.sheetPresentationController?.detents = [.medium()]
+            parent.present(picker, animated: true) { call.resolve() }
+        }
+    }
+    @objc func testBuzzer(_ call: CAPPluginCall) {
+        DispatchQueue.main.async {
+            guard self.scope != nil, self.scope == call.getString("scope"), !self.playingOfficial else {
+                call.reject("Wait for the official announcement to finish."); return
+            }
+            guard let url = self.bridge?.config.appLocation.appendingPathComponent("audio/field-reference-beep.mp3") else {
+                call.reject("Buzzer unavailable."); return
+            }
+            do {
+                try self.activateSession()
+                let player = try AVAudioPlayer(contentsOf: url)
+                self.cancelPlayer(channel: "test", code: "CANCELLED", message: "Test replaced.")
+                self.players["test"] = player
+                player.volume = self.setting("announcement", 1)
+                player.delegate = self
+                guard player.play() else { self.players.removeValue(forKey: "test"); call.reject("Buzzer unavailable."); return }
+                call.resolve()
+            } catch { call.reject("Buzzer unavailable.", nil, error) }
+        }
+    }
+
     override public func load() {
+        microphone.changed = { [weak self] message in
+            guard let self = self else { return }
+            self.updateMix()
+            self.restoreOutputIfIdle()
+            var state = self.microphone.status
+            state["message"] = message
+            self.notifyListeners("venueState", data: state)
+        }
+        microphone.level = { [weak self] value in self?.notifyListeners("venueLevel", data: ["level": value]) }
         configureSynthesizer()
         let center = NotificationCenter.default
         observers.append(center.addObserver(forName: AVAudioSession.interruptionNotification, object: nil, queue: .main) { [weak self] notification in
@@ -57,7 +196,9 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
         let session = AVAudioSession.sharedInstance()
         // Field announcements are core audio and must remain audible in Silent mode.
         // Do not overrideOutputAudioPort: respect the operator's selected output.
-        try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        if session.category != .playback && !(session.category == .playAndRecord && scope != nil) {
+            try session.setCategory(.playback, mode: .default, options: [.mixWithOthers])
+        }
         try session.setActive(true)
     }
 
@@ -94,9 +235,11 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
             let next = AVSpeechUtterance(string: text)
             next.voice = AVSpeechSynthesisVoice(language: "en-US")
             next.rate = min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate)))
-            next.volume = Float(volume)
+            next.volume = Float(volume) * self.setting("announcement", 1)
+            self.cancelPlayer(channel: "test", code: "CANCELLED", message: "Official announcement.")
             self.utterance = next
             self.speechCall = call
+            self.updateMix()
             // Native speech has no error delegate. Reject a stalled utterance instead
             // of leaving the JavaScript announcement queue waiting forever.
             let deadline = DispatchWorkItem { [weak self, weak next] in
@@ -118,7 +261,7 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
             }
             let volume = call.getDouble("volume") ?? 1
             let channel = call.getString("channel") ?? "cue"
-            guard volume.isFinite, (0...1).contains(volume), ["voice", "cue"].contains(channel) else {
+            guard volume.isFinite, (0...1).contains(volume), ["voice", "cue", "anthem", "music"].contains(channel) else {
                 call.reject("Audio volume or channel is invalid.", "INVALID_ARGUMENT")
                 return
             }
@@ -135,9 +278,13 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
                 try self.activateSession()
                 let next = try AVAudioPlayer(contentsOf: url)
                 next.delegate = self
-                next.volume = Float(volume)
+                let official = channel == "cue" || channel == "voice"
+                if official { self.cancelPlayer(channel: "test", code: "CANCELLED", message: "Official cue.") }
+                next.volume = official ? Float(volume) * self.setting("announcement", 1) : 0
                 self.cancelPlayer(channel: channel, code: "CANCELLED", message: "Audio was replaced.")
+                self.inputs[channel] = Float(volume)
                 self.players[channel] = next
+                self.updateMix()
                 self.playerCalls[channel] = call
                 guard next.prepareToPlay(), next.play() else {
                     self.cancelPlayer(channel: channel, code: "PLAYBACK_ERROR", message: "The controller audio file could not start.")
@@ -166,7 +313,7 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
     @objc func stop(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             self.cancelSpeech(code: "CANCELLED", message: "Speech was stopped.")
-            self.cancelPlayers(code: "CANCELLED", message: "Audio was stopped.")
+            for channel in ["cue", "voice", "test"] { self.cancelPlayer(channel: channel, code: "CANCELLED", message: "Audio was stopped.") }
             call.resolve()
         }
     }
@@ -178,19 +325,22 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
         speechDeadline?.cancel()
         speechDeadline = nil
         synthesizer.stopSpeaking(at: .immediate)
+        updateMix()
         call?.reject(message, code)
     }
 
     private func cancelPlayers(code: String, message: String) {
-        for channel in ["voice", "cue"] { cancelPlayer(channel: channel, code: code, message: message) }
+        for channel in Array(players.keys) { cancelPlayer(channel: channel, code: code, message: message) }
     }
 
     private func cancelPlayer(channel: String, code: String, message: String) {
         let call = playerCalls.removeValue(forKey: channel)
         let previous = players.removeValue(forKey: channel)
         playerDeadlines.removeValue(forKey: channel)?.cancel()
+        inputs.removeValue(forKey: channel)
         previous?.delegate = nil
         previous?.stop()
+        updateMix()
         call?.reject(message, code)
     }
 
@@ -201,6 +351,8 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
         utterance = nil
         speechDeadline?.cancel()
         speechDeadline = nil
+        updateMix()
+        restoreOutputIfIdle()
         call?.resolve()
     }
 
@@ -214,6 +366,8 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
         let call = playerCalls.removeValue(forKey: channel)
         players.removeValue(forKey: channel)
         playerDeadlines.removeValue(forKey: channel)?.cancel()
+        updateMix()
+        restoreOutputIfIdle()
         if flag { call?.resolve() }
         else { call?.reject("The controller audio file did not finish.", "PLAYBACK_ERROR") }
     }
@@ -223,6 +377,8 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
         let call = playerCalls.removeValue(forKey: channel)
         players.removeValue(forKey: channel)
         playerDeadlines.removeValue(forKey: channel)?.cancel()
+        updateMix()
+        restoreOutputIfIdle()
         call?.reject("The controller audio file could not be decoded.", "PLAYBACK_ERROR", error)
     }
 }

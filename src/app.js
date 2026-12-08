@@ -4,7 +4,7 @@ import {showAccessLoading} from "./access-loading.js";
 import { installNativeVenue } from "./venue-native.js";
 import { App } from "@capacitor/app";
 import { Capacitor, CapacitorHttp } from "@capacitor/core";
-import { PBNControllerAudio } from "@pbnetwork/controller-audio";
+import { PBNControllerAudio, mountVenueAudio, venuePreferences } from "@pbnetwork/controller-audio";
 import { staffInviteFromLink, staffInviteLink } from "./staff-invite.js";
 import { SecureStorage } from "@aparajita/capacitor-secure-storage";
 import { controllerDeckStyle,raceToComplete,applyMatchTerms,useTeamTimeout,parseMercyRuleLead,mercyRuleLead,mercyRuleReached } from "./controller-rules.js";
@@ -1084,7 +1084,20 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function topbar(title, back = "event-dashboard") {
     return `<header class="topbar"><button class="icon-btn" data-route="${back}" aria-label="Back">&#8592;</button><h1>${escapeHtml(title)}</h1>${connectionStatusButton()}</header>`;
   }
+  let unmountVenueAudio;
+  function venueOperator() {
+    if (!state.authenticated || !ndaApproved || state.authMode !== "member" ||
+        !state.member?.id || state.member.id !== state.ownerUserId) return false;
+    if (state.route === "settings" && !playerController &&
+        (fieldManager.snapshot().hub?.owned?.length || organizerManager.context().leagues.length)) return true;
+    if (!["settings", "live-controller"].includes(state.route) || !state.controller?.activeMatch ||
+        !state.activeEventId || state.event?.id !== state.activeEventId ||
+        state.event.visibility === "DELETED" || controllerEditingLocked()) return false;
+    return state.event.source === "local" || state.remoteEvents.some(event => event.id === state.activeEventId);
+  }
   function page(content, active, className = "") {
+    unmountVenueAudio?.();
+    unmountVenueAudio = null;
     if (startupLoading) {
       if (!ndaGatePromise) controllerLoading();
       return;
@@ -1105,6 +1118,19 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
     const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
+    if (venueOperator()) {
+      const settingsOnly = state.route === "settings";
+      const target = settingsOnly ? app.querySelector(".screen .card") : app.querySelector(".arena-header");
+      if (target) {
+        const host = document.createElement("div");
+        target.after(host);
+        unmountVenueAudio = mountVenueAudio(host, {
+          authorized: venueOperator, settingsOnly,
+          native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
+          testBuzzer: () => controllerAudio.testBuzzer()
+        });
+      }
+    }
     if (!playerController) learning.afterRender(state.route);
   }
   const pageDefinitions = {
@@ -2334,9 +2360,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (!ctx) return;
       const oscillator = ctx.createOscillator();
       const gain = ctx.createGain();
+      if (!venuePreferences().announcement) return;
       oscillator.type = "sine";
       oscillator.frequency.value = frequency;
-      gain.gain.value = 0.72;
+      gain.gain.value = 0.72 * venuePreferences().announcement;
       oscillator.connect(gain);
       gain.connect(ctx.destination);
       oscillator.start();
@@ -2350,7 +2377,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const ctx = ensureAudio();
       if (!ctx) return;
       const gain = ctx.createGain();
-      gain.gain.value = 0.68;
+      if (!venuePreferences().announcement) return;
+      gain.gain.value = 0.68 * venuePreferences().announcement;
       gain.connect(ctx.destination);
       [260, 330].forEach((frequency) => {
         const oscillator = ctx.createOscillator();
@@ -2360,7 +2388,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         oscillator.start();
         oscillator.stop(ctx.currentTime + 2);
       });
-      gain.gain.setValueAtTime(0.68, ctx.currentTime);
+      gain.gain.setValueAtTime(0.68 * venuePreferences().announcement, ctx.currentTime);
       gain.gain.exponentialRampToValueAtTime(1e-3, ctx.currentTime + 2);
     } catch {
     }

@@ -10,6 +10,10 @@ if [[ ! -f "$PLIST_PATH" ]]; then
   exit 1
 fi
 
+MIC_PURPOSE="Use the device microphone while you hold the controller PA button to speak through a connected speaker."
+/usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string $MIC_PURPOSE" "$PLIST_PATH" 2>/dev/null || \
+  /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription $MIC_PURPOSE" "$PLIST_PATH"
+
 /usr/libexec/PlistBuddy -c "Add :ITSAppUsesNonExemptEncryption bool false" "$PLIST_PATH" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Set :ITSAppUsesNonExemptEncryption false" "$PLIST_PATH"
 
