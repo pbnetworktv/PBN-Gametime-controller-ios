@@ -420,3 +420,7 @@ dialog{width:min(92%,460px);padding:0;border:0;background:transparent;color:var(
 }
 #modalBody .pit-monitor-options { margin-top: 1rem; }
 #modalBody .pit-monitor-options summary { cursor: pointer; padding-block: .6rem; }
+
+#modalBody .roku-connect { margin: 1rem 0; }
+#modalBody .roku-connect input { margin: .35rem 0 .65rem; }
+#modalBody #rokuStatus:empty { display: none; }
