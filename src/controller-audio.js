@@ -1,3 +1,4 @@
+import { venuePreferences } from "@pbnetwork/controller-audio";
 export const VOICE_ASSETS = Object.freeze({
   base: "audio/voice-base.mp3",
   "point approved": "audio/voice-point-approved.mp3",
@@ -76,7 +77,7 @@ function createMediaChannel({ createAudio, setTimer, clearTimer }) {
       try {
         audio = getPlayer(asset);
         audio.currentTime = 0;
-        audio.volume = 1;
+        audio.volume = venuePreferences().announcement;
         audio.onended = () => finish();
         audio.onerror = () => finish(failure(`Could not load ${asset}`));
         job.timer = setTimer(() => finish(failure(`Playback timed out: ${asset}`, "PLAYBACK_TIMEOUT")), timeoutMs);
@@ -88,7 +89,7 @@ function createMediaChannel({ createAudio, setTimer, clearTimer }) {
       }
     });
   }
-  return { play, stop, unlock };
+  return { play, stop, unlock, busy: () => Boolean(active) };
 }
 
 export function createControllerAudio({
@@ -102,6 +103,7 @@ export function createControllerAudio({
 } = {}) {
   const voice = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
   const cue = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
+  const test = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
   let utteranceJob = null;
   let queue = [];
   let active = null;
@@ -140,7 +142,7 @@ export function createControllerAudio({
       };
       utterance.lang = "en-US";
       utterance.rate = .86;
-      utterance.volume = 1;
+      utterance.volume = venuePreferences().announcement;
       utterance.onend = () => finish();
       utterance.onerror = (event) => finish(failure("Voice announcement failed", event.error || "SPEECH_ERROR"));
       job.timer = setTimer(() => finish(failure("Voice announcement timed out", "PLAYBACK_TIMEOUT")), Math.max(8000, text.length * 150));
@@ -202,6 +204,7 @@ export function createControllerAudio({
     return Promise.resolve();
   }
   function say(text, { interrupt = true, beeps = 0 } = {}) {
+    test?.stop();
     const message = String(text || "").trim();
     if (!message) return Promise.resolve(false);
     return new Promise(resolve => {
@@ -212,14 +215,22 @@ export function createControllerAudio({
   }
   return {
     say,
-    stop: () => clearAnnouncements(true),
+    stop: () => { test?.stop(); return clearAnnouncements(true); },
     stopSpeech: () => clearAnnouncements(),
     prepare: (countdownName = "field-reference-beep") => {
       if (native) return native.prepare().catch(report);
       return Promise.all([voice.unlock(VOICE_ASSETS.base), cue.unlock(`audio/${countdownName}.mp3`)]);
     },
-    playCue: (name) => native
+    testBuzzer: async () => {
+      if (!test || active || cue.busy()) throw new Error("Wait for the official announcement to finish.");
+      try { await test.play("audio/field-reference-beep.mp3", 1800); }
+      catch (error) { if (!isAudioCancellation(error)) throw error; }
+    },
+    playCue: (name) => {
+      test?.stop();
+      return native
       ? native.play({ asset: `audio/${name}.mp3`, channel: "cue", volume: 1 })
-      : cue.play(`audio/${name}.mp3`, name === "game-start-horn" ? 4500 : 1800)
+      : cue.play(`audio/${name}.mp3`, name === "game-start-horn" ? 4500 : 1800);
+    }
   };
 }

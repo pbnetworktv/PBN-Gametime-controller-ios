@@ -1,5 +1,5 @@
 import { renderControllerView, isFinalBreakCountdown } from './controller-view.js';
-import { beginPointDraft, selectPointType, adjustPointScore, previewPointScore, commitPointDraft } from './point-flow.js';
+import { beginPointDraft, resolveSelectedPoint, startingEnd } from './point-flow.js';
 import { htmlText as h } from './companion-view.js';
 
 const format = ms => { const seconds = Math.ceil(Math.max(0, ms) / 1000); return String(Math.floor(seconds / 60)).padStart(2, '0') + ':' + String(seconds % 60).padStart(2, '0'); };
@@ -9,17 +9,14 @@ const lessons = [
   ['pause', 'Pause the game', 'Tap Pause to stop the game clock. Pausing does not award a point.', '[data-action="pause"]'],
   ['resume', 'Resume play', 'Tap Resume. The game clock continues from the time you paused it.', '[data-action="pause"]'],
   ['base', 'A team reaches the base', 'Tap Base to stop the clock and open the point decision. Base alone does not change either score.', '[data-action="base"]'],
-  ['approve', 'Choose the decision', 'Tap Approve for a successful point. Next you will choose which team receives it.', '[data-action="point-type"][data-kind="approve"]'],
-  ['award', 'Award the correct team', 'Tap + beside the team that earned the point. This is a preview until you commit the decision.', '[data-action="score-plus"]'],
-  ['commit', 'Commit the point', 'Tap Confirm point to save the decision and start the next break. The point stays with the team when the teams change ends.', '[data-action="start-break"]'],
-  ['sides', 'Teams change ends', 'Notice that the team names swapped pits and the point followed its team. Check the team name before changing a score.', '.arena-scoreboard'],
+  ['select', 'Select the team', 'Tap the team that reached the base.', '[data-action="select-point-team"]'],
+  ['approve', 'Approve the point', 'Tap Approve to award one point and start the next break.', '[data-action="point-type"][data-kind="approve"]'],
+  ['sides', 'Teams change ends', 'Check the starting end on each team card. Each team keeps its pit and score.', '.arena-scoreboard'],
   ['base-none', 'Try a point with no score', 'When the next point is live, tap Base again. You can skip this short test countdown with Start test point now.', '[data-action="base"]'],
   ['none', 'Record No points', 'Tap No points. This keeps both scores the same and the teams stay in their current pits.', '[data-action="point-type"][data-kind="none"]'],
-  ['commit-none', 'Save the no-point decision', 'Tap Confirm point to record No points and continue. No team receives a point and the teams do not change ends.', '[data-action="start-break"]'],
   ['undo', 'Undo a mistaken action', 'Tap Undo last action. This returns to the pending decision so you can correct it.', '[data-action="undo"]'],
-  ['reverse', 'Try a reversed decision', 'Tap Reverse to change this pending decision. Use the score controls to apply the correction before committing it.', '[data-action="point-type"][data-kind="reverse"]'],
-  ['adjust', 'Preview a correction', 'Tap + for either team to try a correction. In a real match, set the correct team scores before committing.', '[data-action="score-plus"]'],
-  ['commit-reverse', 'Save the correction', 'Tap Confirm point to commit the reversed decision. Undo is available if a decision needs correcting.', '[data-action="start-break"]'],
+  ['select-reverse', 'Choose the receiving team', 'Tap the team that should receive the reversed point.', '[data-action="select-point-team"]'],
+  ['reverse', 'Reverse the decision', 'Tap Reverse to award the point to the selected team.', '[data-action="point-type"][data-kind="reverse"]'],
   ['done', 'You are ready to practice', 'You have used the clocks, Base, all three point decisions, team scoring and Undo. Keep practicing, replay the guide or return to your saved workspace.', null]
 ];
 
@@ -58,12 +55,11 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
   function render() {
     if (!active) return;
     const c = model.controller, match = c.activeMatch, pending = c.phase === 'POINT_STOPPED_WAITING_DECISION';
-    const editable = ['READY', 'GAME_PAUSED', 'BREAK_PAUSED', 'MATCH_COMPLETE'].includes(c.phase) || pending && ['approve', 'reverse'].includes(c.pointDraft?.kind);
-    const score = side => previewPointScore(c, side), edited = Object.values(c.pointDraft?.deltas || {}).some(value => value !== 0);
+    const editable = ['READY', 'GAME_PAUSED', 'BREAK_PAUSED', 'MATCH_COMPLETE'].includes(c.phase);
     const lesson = lessons[step];
     const view = {
-      active: { label: 'Blue Squad vs Red Squad · race to 3', leftName: match.leftPhysicalTeam, rightName: match.rightPhysicalTeam, leftScore: match.leftPhysicalTeamId===match.leftTeamId?match.leftScore:match.rightScore, rightScore: match.rightPhysicalTeamId===match.leftTeamId?match.leftScore:match.rightScore, leftPreview: score('left'), rightPreview: score('right'), raceTo: 3, pitLeft: 'Pit 1', pitRight: 'Pit 2', gameClock: format(c.gameMs), breakClock: format(c.breakMs), status: ({READY:'Ready to practice',POINT_LIVE:'Game playing',GAME_PAUSED:'Game paused',BREAK_RUNNING:'Break running',BREAK_PAUSED:'Break paused',POINT_STOPPED_WAITING_DECISION:'Choose a point decision',MATCH_COMPLETE:'Practice match complete'})[c.phase] },
-      phase: c.phase, selectedType: c.pointDraft?.kind, baseEnabled: ['POINT_LIVE','GAME_PAUSED'].includes(c.phase), pauseEnabled: ['POINT_LIVE','GAME_PAUSED','BREAK_RUNNING','BREAK_PAUSED'].includes(c.phase), paused: c.phase.endsWith('PAUSED'), scoreEnabled: editable, scoreMinusLeftEnabled: editable && score('left') > 0, scoreMinusRightEnabled: editable && score('right') > 0, typeEnabled: pending, startBreakEnabled: c.phase === 'READY' || pending && (c.pointDraft?.kind === 'none' || edited), undoEnabled: c.undoStack.length > 0, breakEditable: false, breakWarning: isFinalBreakCountdown(c.breakMs), hasEventTools: false,
+      active: { label: 'Blue Squad vs Red Squad · race to 3', leftName: match.leftTeam, rightName: match.rightTeam, leftScore: match.leftScore, rightScore: match.rightScore, leftStartingEnd: startingEnd(match,'left'), rightStartingEnd: startingEnd(match,'right'), raceTo: 3, pitLeft: 'Pit 1', pitRight: 'Pit 2', gameClock: format(c.gameMs), breakClock: format(c.breakMs), status: ({READY:'Ready to practice',POINT_LIVE:'Game playing',GAME_PAUSED:'Game paused',BREAK_RUNNING:'Break running',BREAK_PAUSED:'Break paused',POINT_STOPPED_WAITING_DECISION:'Choose a point decision',MATCH_COMPLETE:'Practice match complete'})[c.phase] },
+      phase: c.phase, selectedTeam: c.selectedPit, selectedType: c.pointDraft?.kind, baseEnabled: ['POINT_LIVE','GAME_PAUSED'].includes(c.phase), pauseEnabled: ['POINT_LIVE','GAME_PAUSED','BREAK_RUNNING','BREAK_PAUSED'].includes(c.phase), paused: c.phase.endsWith('PAUSED'), scoreEnabled: editable, scoreMinusLeftEnabled: editable && match.leftScore > 0, scoreMinusRightEnabled: editable && match.rightScore > 0, typeEnabled: pending, startBreakEnabled: c.phase === 'READY', undoEnabled: c.undoStack.length > 0, breakEditable: false, breakWarning: isFinalBreakCountdown(c.breakMs), hasEventTools: false,
       completionMarkup: c.phase === 'MATCH_COMPLETE' ? '<h3>Practice match complete</h3><p>Restart this test scrimmage to try again.</p>' : ''
     };
     display(`<div class="training-session"><header class="training-banner"><div><strong>TEST SCRIMMAGE</strong><span>Training only · sample teams</span></div><button type="button" data-training-action="exit">Exit training</button></header><section class="training-lesson" aria-label="Controller practice guide"><div><span>${guided ? 'STEP ' + (step + 1) + ' OF ' + lessons.length : 'FREE PRACTICE'}</span><button type="button" data-training-action="${guided ? 'free' : 'guide'}">${guided ? 'Skip guide' : 'Restart guide'}</button></div><h2 tabindex="-1">${h(guided ? lesson[1] : 'Explore the controller')}</h2><p aria-live="polite">${h(error || (guided ? lesson[2] : 'Use the clocks and scoring buttons. These sample scores do not publish to GameTime. Exit whenever you are ready.'))}</p><div class="training-extra-actions">${c.phase === 'BREAK_RUNNING' ? '<button type="button" data-training-action="skip-countdown">Start test point now</button>' : ''}${guided && current() === 'sides' ? '<button type="button" data-training-action="continue">Next lesson</button>' : ''}${guided && current() === 'done' ? '<button type="button" data-training-action="free">Keep practicing</button><button type="button" data-training-action="exit">Finish training</button>' : ''}<button type="button" data-training-action="restart">Restart test</button></div></section>${renderControllerView(view)}</div>`);
@@ -74,8 +70,8 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
     }
     lastLesson = guided ? current() : null;
   }
-  function commit() {
-    const c = model.controller, result = commitPointDraft(c);
+  function commit(kind) {
+    const c = model.controller, result = resolveSelectedPoint(c, kind, c.selectedPit);
     checkpoint(); result.controller.undoStack = c.undoStack; model.controller = result.controller;
     const next = model.controller, match = next.activeMatch;
     if (['approve','reverse'].includes(result.decision.kind)) {
@@ -84,12 +80,10 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
     }
     match.gameMs = next.gameMs;
     match.complete = Math.max(match.leftScore,match.rightScore) >= 3 && match.leftScore !== match.rightScore || next.gameMs <= 0;
-    next.pointDraft = null; next.pointConfirmation = null;
+    next.selectedPit = null; next.pointDraft = null; next.pointConfirmation = null;
     next.phase = match.complete ? 'MATCH_COMPLETE' : 'BREAK_RUNNING'; next.breakMs = 3000;
     next.activeAnchor = null; if (!match.complete) anchor('break',3000);
-    if (result.decision.kind === 'approve') advance('commit');
-    else if (result.decision.kind === 'none') advance('commit-none');
-    else advance('commit-reverse');
+    advance(kind);
     announce(result.voice);
   }
   function action(name, button) {
@@ -97,7 +91,6 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
     const c = model.controller;
     if (name === 'start-break') {
       if (c.phase === 'READY') { checkpoint(); c.phase = 'BREAK_RUNNING'; anchor('break',c.breakMs); advance('start'); }
-      else if (c.phase === 'POINT_STOPPED_WAITING_DECISION') commit();
     } else if (name === 'pause') {
       if (!['POINT_LIVE','GAME_PAUSED','BREAK_RUNNING','BREAK_PAUSED'].includes(c.phase)) return;
       checkpoint(); const game = c.phase.startsWith('GAME') || c.phase === 'POINT_LIVE', paused = c.phase.endsWith('PAUSED');
@@ -108,13 +101,14 @@ export function createControllerTraining({ root, display, onExit, onComplete, cl
     } else if (name === 'base') {
       checkpoint(); const next = beginPointDraft(c,c.gameMs); next.undoStack = c.undoStack; model.controller = next;
       advance(current() === 'base-none' ? 'base-none' : 'base'); announce('Base');
-    } else if (name === 'point-type') {
-      checkpoint(); const next = selectPointType(c,button.dataset.kind); next.undoStack = c.undoStack; model.controller = next;
-      advance(button.dataset.kind === 'approve' ? 'approve' : button.dataset.kind === 'none' ? 'none' : 'reverse');
+    } else if (name === 'select-point-team' && c.phase === 'POINT_STOPPED_WAITING_DECISION') {
+      c.selectedPit = button.dataset.side;
+      advance(current() === 'select-reverse' ? 'select-reverse' : 'select');
+    } else if (name === 'point-type' && c.phase === 'POINT_STOPPED_WAITING_DECISION') {
+      commit(button.dataset.kind);
     } else if (name === 'score-plus' || name === 'score-minus') {
       const delta = name === 'score-plus' ? 1 : -1, side = button.dataset.side;
-      if (c.phase === 'POINT_STOPPED_WAITING_DECISION') { const next = adjustPointScore(c,side,delta); checkpoint(); next.undoStack = c.undoStack; model.controller = next; if (delta > 0) advance(current() === 'adjust' ? 'adjust' : 'award'); }
-      else if (['READY','GAME_PAUSED','BREAK_PAUSED','MATCH_COMPLETE'].includes(c.phase)) { checkpoint(); const team = side === 'left' ? c.activeMatch.leftPhysicalTeamId : c.activeMatch.rightPhysicalTeamId, key = team === c.activeMatch.leftTeamId ? 'leftScore' : 'rightScore'; c.activeMatch[key] = Math.max(0,Math.min(1000,c.activeMatch[key]+delta)); }
+      if (['READY','GAME_PAUSED','BREAK_PAUSED','MATCH_COMPLETE'].includes(c.phase)) { checkpoint(); const team = side === 'left' ? c.activeMatch.leftTeamId : c.activeMatch.rightTeamId, key = team === c.activeMatch.leftTeamId ? 'leftScore' : 'rightScore'; c.activeMatch[key] = Math.max(0,Math.min(1000,c.activeMatch[key]+delta)); }
     } else if (name === 'undo') {
       const previous = c.undoStack.pop(); if (previous) { model.controller = { ...previous, undoStack: c.undoStack }; const next = model.controller; if (next.activeAnchor) anchor(next.activeAnchor.kind,next.activeAnchor.kind === 'game' ? next.gameMs : next.breakMs); advance('undo'); }
     }

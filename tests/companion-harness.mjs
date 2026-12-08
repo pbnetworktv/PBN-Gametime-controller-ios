@@ -18,13 +18,12 @@ const compiled = await build({
   stdin: { contents: source.replace(/  restoreAuthSession\(\);\s*\}\)\(\);\s*$/, hooks + "\n})();"), resolveDir: new URL("src", root).pathname },
   bundle: true, write: false, format: "iife", platform: "browser", target: "safari16",
   plugins: [{ name: "mock-native-transport", setup(builder) {
-    builder.onResolve({ filter: /^(@capacitor\/(app|core|geolocation)|@aparajita\/capacitor-secure-storage|@pbnetwork\/controller-audio)$/ }, args => ({ path: args.path, namespace: "native-test" }));
+    builder.onResolve({ filter: /^(@capacitor\/(app|core|geolocation)|@aparajita\/capacitor-secure-storage)$/ }, args => ({ path: args.path, namespace: "native-test" }));
     builder.onLoad({ filter: /.*/, namespace: "native-test" }, ({ path }) => ({ contents: {
-      "@capacitor/core": 'export const Capacitor={getPlatform:()=>"ios"}; export const CapacitorHttp={request:options=>window.__qa.request(options)};',
+      "@capacitor/core": 'export const registerPlugin=()=>({prepare:async()=>{},play:async()=>{},speak:async()=>{},stop:async()=>{},stopSpeech:async()=>{}}); export const Capacitor={getPlatform:()=>"ios"}; export const CapacitorHttp={request:options=>window.__qa.request(options)};',
       "@capacitor/app": 'export const App={addListener:async()=>({remove(){}}),getLaunchUrl:async()=>null};',
       "@capacitor/geolocation": 'export const Geolocation={getCurrentPosition:options=>window.__qa.location(options)};',
       "@aparajita/capacitor-secure-storage": 'export const SecureStorage={getItem:async()=>JSON.stringify(window.__qa.session),setItem:async(k,v)=>{window.__qa.session=JSON.parse(v)},removeItem:async()=>{window.__qa.session=null}};',
-      "@pbnetwork/controller-audio": 'export const PBNControllerAudio={prepare:async()=>{},play:async()=>{},speak:async()=>{},stop:async()=>{},stopSpeech:async()=>{}};'
     }[path] }));
   }}]
 });

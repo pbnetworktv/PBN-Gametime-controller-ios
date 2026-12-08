@@ -12,7 +12,7 @@ Pod::Spec.new do |s|
   s.source = { :git => 'https://github.com/pbnetworktv/PBN-Gametime-controller-ios.git', :tag => package['version'] }
   s.source_files = 'ios/Sources/**/*.swift'
   s.ios.deployment_target = '15.0'
-  s.frameworks = 'AVFoundation'
+  s.frameworks = 'AVFoundation', 'AVKit'
   s.dependency 'Capacitor', '~> 8.0'
   s.swift_version = '5.1'
 end
