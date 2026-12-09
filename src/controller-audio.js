@@ -3,6 +3,7 @@ export const VOICE_ASSETS = Object.freeze({
   "30 seconds": "audio/break-time-0030.mp3",
   "20 seconds": "audio/break-time-0020.mp3",
   "10 seconds": "audio/break-time-0010.mp3",
+  "team timeout": "audio/voice-timeout.mp3",
   base: "audio/voice-base.mp3",
   "point approved": "audio/voice-point-approved.mp3",
   "point reversed": "audio/voice-point-reversed.mp3",
@@ -95,18 +96,83 @@ function createMediaChannel({ createAudio, setTimer, clearTimer }) {
   return { play, stop, unlock, busy: () => Boolean(active) };
 }
 
+// Recorded PA cues share the music output so a timeout never takes audio focus
+// from the song. Each channel cancels only its own pending or playing source.
+function createBufferChannel(getContext, loadBuffer, fallback, setTimer, clearTimer) {
+  let active = null;
+  function stop() {
+    if (active) active.finish(failure("Audio cancelled", "CANCELLED"));
+    fallback.stop();
+  }
+  function play(asset, timeoutMs) {
+    stop();
+    const context = getContext();
+    if (!context) return fallback.play(asset, timeoutMs);
+    return new Promise((resolve, reject) => {
+      const job = {source:null, gain:null, timer:null, finish(error) {
+        if (active !== job) return;
+        active = null;
+        clearTimer(job.timer);
+        if (job.source) {
+          job.source.onended = null;
+          if (error) job.source.stop();
+          job.source.disconnect();
+          job.gain.disconnect();
+        }
+        if (error) reject(error); else resolve();
+      }};
+      active = job;
+      job.timer = setTimer(() => job.finish(failure("PA cue timed out", "PLAYBACK_TIMEOUT")), timeoutMs);
+      loadBuffer(context, asset).then(buffer => {
+        if (job !== active) return;
+        job.gain = context.createGain();
+        job.gain.gain.value = venuePreferences().announcement;
+        job.source = context.createBufferSource();
+        job.source.buffer = buffer;
+        job.source.connect(job.gain);
+        job.gain.connect(context.destination);
+        job.source.onended = () => job.finish();
+        job.source.start();
+      }).catch(error => job.finish(error));
+    });
+  }
+  function unlock(asset) {
+    const context = getContext();
+    return context ? loadBuffer(context, asset).then(() => {}, () => {}) : fallback.unlock(asset);
+  }
+  return {play, stop, unlock, busy: () => Boolean(active) || fallback.busy()};
+}
+
 export function createControllerAudio({
   native = null,
   createAudio = () => new Audio(),
+  getContext,
   speech = globalThis.speechSynthesis,
   Utterance = globalThis.SpeechSynthesisUtterance,
   setTimer = globalThis.setTimeout,
   clearTimer = globalThis.clearTimeout,
   onError = () => {}
 } = {}) {
-  const voice = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
-  const cue = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
-  const test = native ? null : createMediaChannel({ createAudio, setTimer, clearTimer });
+  const buffers = new Map();
+  function loadBuffer(context, asset) {
+    if (!buffers.has(asset)) {
+      const pending = fetch('./' + asset).then(response => {
+        if (!response.ok) throw failure('Could not load ' + asset);
+        return response.arrayBuffer();
+      }).then(bytes => context.decodeAudioData(bytes)).catch(error => {
+        buffers.delete(asset);
+        throw error;
+      });
+      buffers.set(asset, pending);
+    }
+    return buffers.get(asset);
+  }
+  function channel() {
+    if (native) return null;
+    const media = createMediaChannel({ createAudio, setTimer, clearTimer });
+    return getContext ? createBufferChannel(getContext, loadBuffer, media, setTimer, clearTimer) : media;
+  }
+  const voice = channel(), cue = channel(), test = channel();
   let utteranceJob = null;
   let queue = [];
   let active = null;
@@ -123,8 +189,8 @@ export function createControllerAudio({
       previous.utterance.onend = null;
       previous.utterance.onerror = null;
       previous.reject(failure("Speech cancelled", "CANCELLED"));
+      speech?.cancel();
     }
-    speech?.cancel();
   }
   function webSpeak(text) {
     return new Promise((resolve, reject) => {

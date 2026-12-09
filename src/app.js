@@ -264,6 +264,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let cueCompletionTimer = null;
   let lastAudioErrorAt = 0;
   const controllerAudio = createControllerAudio({
+      getContext: ensureAudio,
     native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
     onError: () => {
       if (Date.now() - lastAudioErrorAt < 3e3) return;
@@ -1109,6 +1110,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   const breakMusic = createBreakMusic({
+    getContext: ensureAudio,
     load: (event, field) => requestFieldData('/api/game-time/player/break-music?' + new URLSearchParams({event, field})),
     loadHls: async () => {
       const url = new URL('/game-time/field-playlists/player.mjs', window.location.href);
@@ -2435,8 +2437,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
-      if (!audioContext) audioContext = new Ctx();
-      if (audioContext.state === "suspended") audioContext.resume();
+      if (!audioContext) {
+        // Field audio must use the media output even when the iPhone ringer is muted.
+        if (!window.Capacitor?.isNativePlatform?.() && navigator.audioSession?.type === "auto") {
+          try { navigator.audioSession.type = "playback"; } catch {}
+        }
+        audioContext = new Ctx();
+      }
+      if (["suspended", "interrupted"].includes(audioContext.state)) void audioContext.resume().catch(() => {});
       return audioContext;
     } catch {
       return null;

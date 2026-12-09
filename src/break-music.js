@@ -1,12 +1,19 @@
 import { shuffledHouseOrder } from './house-order.js';
 
 // Only the operator's controller owns this player. Clock edits never change song identity.
-export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
+export function createBreakMusic({load, loadHls, getContext, onActive = (_playing) => {}}) {
   let scope = '', data, retryAt = 0, loading = false, generation = 0;
   let queue = [], houseQueue = [], lastHouseId = null, winnerTurns = new Map(), failed = new Set();
   let audio, player, current, clipEnd = Infinity, playing = false, unlocked = false;
   let running = false, remaining = 0, volume = 1, calls = 0, blocked = false;
   let context, gain, fadeGain, fadeDeadline, source, disposed = false;
+  let resuming = false, nextResume = 0;
+  function resumeContext() {
+    if (!context || !['suspended', 'interrupted'].includes(context.state) || resuming || Date.now() < nextResume) return;
+    resuming = true;
+    nextResume = Date.now() + 1000;
+    void context.resume().catch(() => {}).finally(() => { resuming = false; });
+  }
   const quiet = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
 
   function setPlaying(value) {
@@ -35,12 +42,26 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
     if (end - 5 > now) param.setValueAtTime(1, end - 5);
     param.linearRampToValueAtTime(0, end);
   }
+  function pauseCurrent() {
+    if (!current?.started) return;
+    current.started = false;
+    if (current.node) {
+      current.offset += Math.max(0, context.currentTime - current.beganAt);
+      current.node.onended = null;
+      current.node.stop();
+      current.node.disconnect();
+      current.node = null;
+    } else audio.pause();
+    setPlaying(false);
+  }
   function stopTrack() {
+    pauseCurrent();
+    current?.request?.abort();
     generation++;
     current = null;
     clipEnd = Infinity;
     if (audio && (audio.hasAttribute('src') || player)) {
-      audio.onended = audio.onerror = audio.ontimeupdate = audio.onloadedmetadata = audio.onplaying = null;
+      audio.onpause = audio.onended = audio.onerror = audio.ontimeupdate = audio.onloadedmetadata = audio.onplaying = null;
       audio.pause();
       player?.destroy();
       player = null;
@@ -97,8 +118,31 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
   }
   function play(token) {
     // Set before play() to avoid scheduling duplicate attempts while its promise is pending.
-    current.started = true;
-    audio.play().catch(error => failedPlayback(token,error));
+    const item = current;
+    item.started = true;
+    if (item.buffer) {
+      const node = context.createBufferSource();
+      node.buffer = item.buffer;
+      node.connect(gain);
+      item.node = node;
+      item.beganAt = context.currentTime;
+      node.onended = () => {
+        if (token !== generation || item.node !== node) return;
+        node.disconnect();
+        item.node = null;
+        item.started = false;
+        stopTrack();
+        pump();
+      };
+      node.start(0, item.offset, Math.max(0, item.end - item.offset));
+      setPlaying(true);
+      return;
+    }
+    audio.play().catch(error => {
+      if (token !== generation || !item.started) return;
+      if (error?.name === 'AbortError') { item.started = false; return; }
+      failedPlayback(token,error);
+    });
   }
   async function begin(item) {
     const token = ++generation;
@@ -106,37 +150,76 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
     const {track,start,duration} = item;
     // The short unlock sound can end while the HLS module is still loading.
     if (audio.src === quiet) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    // Decode the catalog's audio-only rendition into the PA graph. Native HLS
+    // can render on a separate output on iPhone and bypass a GainNode.
+    const mux = /^https:\/\/stream\.mux\.com\/([A-Za-z0-9]+)\.m3u8$/i.exec(track.playbackUrl);
+    const direct = mux ? 'https://stream.mux.com/' + mux[1] + '/audio.m4a' :
+      (/\.m3u8(?:\?|$)/i.test(track.playbackUrl) ? null : track.playbackUrl);
+    let mediaUrl = track.playbackUrl;
+    if (gain && direct && typeof context.decodeAudioData === 'function') {
+      item.request = new AbortController();
+      try {
+        const response = await fetch(direct, {signal: item.request.signal});
+        if (!response.ok) throw Error('Audio rendition unavailable');
+        mediaUrl = direct;
+        const bytes = await response.arrayBuffer();
+        if (token !== generation) return;
+        const buffer = await context.decodeAudioData(bytes);
+        if (token !== generation) return;
+        item.buffer = buffer;
+        item.offset = Math.min(start, buffer.duration);
+        item.end = Math.min(start + duration, buffer.duration);
+        if (item.end <= item.offset) { failedPlayback(token); return; }
+        item.ready = true;
+        pump();
+        return;
+      } catch {
+        if (token !== generation) return;
+        // Older catalogs and non-Mux streams retain their original transport.
+      }
+    }
     const finish = () => { if (token === generation && item.ready) { stopTrack(); pump(); } };
     clipEnd = start + duration;
     audio.onended = finish;
     audio.onerror = () => { if (item.ready && audio.error) failedPlayback(token); };
     audio.ontimeupdate = () => { if (audio.currentTime >= clipEnd) finish(); };
     audio.onloadedmetadata = () => { if (token === generation && start) audio.currentTime = start; };
+    audio.onpause = () => {
+      if (token === generation && audio.paused && !audio.ended && item.started) {
+        item.started = false;
+        setPlaying(false);
+      }
+    };
     audio.onplaying = () => { if (token === generation) setPlaying(true); };
     mix();
     try {
       const nativeHls = audio.canPlayType('application/vnd.apple.mpegurl');
       const mediaSource = window.ManagedMediaSource || window.MediaSource;
       let Hls;
-      if (/\.m3u8(?:\?|$)/i.test(track.playbackUrl) && (mediaSource || !nativeHls)) {
+      if (/\.m3u8(?:\?|$)/i.test(mediaUrl) && (mediaSource || !nativeHls)) {
         // Native HLS on Safari can play outside the Web Audio gain graph.
         try { Hls = await loadHls(); }
         catch (error) { if (!nativeHls) throw error; }
         if (token !== generation) return;
         if (!Hls?.isSupported() && !nativeHls) throw Error('HLS unavailable');
       }
+      if (gain && !source) {
+        source = context.createMediaElementSource(audio);
+        source.connect(gain);
+      }
       if (Hls?.isSupported()) {
         player = new Hls();
         player.on(Hls.Events.ERROR, (_,error) => { if (error.fatal) failedPlayback(token); });
         player.attachMedia(audio);
-        player.loadSource(track.playbackUrl);
-      } else audio.src = track.playbackUrl;
+        player.loadSource(mediaUrl);
+      } else audio.src = mediaUrl;
       item.ready = true;
       pump();
     } catch (error) { failedPlayback(token,error); }
   }
   function pump() {
     if (!audio || !unlocked || !data || !running || remaining <= 10000 || blocked || disposed || document.hidden) return;
+    resumeContext();
     if (current) { if (current.ready && !current.started) play(generation); return; }
     const item = pick();
     if (item) void begin(item);
@@ -150,27 +233,23 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
       // Web Audio also provides a controllable PA gain on iOS.
       try {
         const Engine = window.AudioContext || window.webkitAudioContext;
-        context = new Engine();
+        context = getContext ? getContext() : new Engine();
         gain = context.createGain();
         fadeGain = context.createGain();
         gain.connect(fadeGain);
         fadeGain.connect(context.destination);
-        source = context.createMediaElementSource(audio);
-        source.connect(gain);
         scheduleFade();
         mix();
       } catch { gain = fadeGain = null; }
       audio.src = quiet; audio.play().catch(() => {});
     }
-    if (context && ['suspended', 'interrupted'].includes(context.state)) void context.resume().catch(() => {});
+    nextResume = 0;
+    resumeContext();
     unlocked = true;
     if (blocked && current) current.started = false;
     blocked = false; pump();
   }
-  function suspend() {
-    if (current?.started) { current.started = false; audio.pause(); setPlaying(false); }
-  }
-  function visibility() { if (document.hidden) suspend(); }
+  function visibility() { if (document.hidden) pauseCurrent(); }
   document.addEventListener('visibilitychange',visibility);
   let requestSequence = 0;
   function sync(event, field, local, phase, ms) {
@@ -194,9 +273,7 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
       return;
     }
     scheduleFade();
-    if ((!running || ms <= 10000) && current?.started) {
-      current.started = false; audio.pause(); setPlaying(false);
-    }
+    if (!running || ms <= 10000) pauseCurrent();
     pump();
   }
   return {
@@ -210,6 +287,6 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
     undo() { queue = []; stopTrack(); },
     level(value) { volume = Math.max(0, Math.min(1, value)); mix(); },
     during(promise) { calls++; mix(); const done = () => { calls--; mix(); }; Promise.resolve(promise).then(done,done); },
-    dispose() { disposed=true; document.removeEventListener('visibilitychange',visibility); clear(); source?.disconnect(); gain?.disconnect(); fadeGain?.disconnect(); if (context) void context.close().catch(() => {}); }
+    dispose() { disposed=true; document.removeEventListener('visibilitychange',visibility); clear(); source?.disconnect(); gain?.disconnect(); fadeGain?.disconnect(); if (context && !getContext) void context.close().catch(() => {}); }
   };
 }

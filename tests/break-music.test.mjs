@@ -142,3 +142,47 @@ test('shuffled house cycles play every available song once and resume after a vi
     assert.deepEqual(played.slice(-3).sort(),['a.mp3','b.mp3','c.mp3']);
   }
 });
+
+test('a captain timeout during the fade keeps the decoded song advancing underneath the announcement', async t => {
+  const previous = {Audio:globalThis.Audio, window:globalThis.window, document:globalThis.document, fetch:globalThis.fetch};
+  const starts = [], stops = [], fetched = [], gains = [];
+  const context = {
+    state:'running', currentTime:0, destination:{},
+    createGain() {
+      const events = [];
+      gains.push(events);
+      return {connect(){},disconnect(){},gain:{cancelScheduledValues(){},
+        setValueAtTime:(level,at) => events.push([level,at]),
+        linearRampToValueAtTime:(level,at) => events.push([level,at]),
+        setTargetAtTime:(level) => events.push(level)}};
+    },
+    createBufferSource() {
+      return {connect(){},disconnect(){},start:(at,offset) => starts.push(offset),stop:() => stops.push(context.currentTime)};
+    },
+    decodeAudioData:async () => ({duration:150})
+  };
+  globalThis.document = new EventTarget();
+  globalThis.window = {};
+  globalThis.Audio = class {
+    canPlayType(){return 'probably';} play(){return Promise.resolve();} pause(){} load(){}
+    hasAttribute(name){return !!this[name];} removeAttribute(name){delete this[name];}
+  };
+  globalThis.fetch = async url => { fetched.push(url); return {ok:true,arrayBuffer:async () => new ArrayBuffer(1)}; };
+  const track = {id:'song',playbackUrl:'https://stream.mux.com/abc123.m3u8'};
+  const music = createBreakMusic({getContext:() => context,load:async () => ({house:['song'],tracks:[track],victory:{}})});
+  t.after(() => { music.dispose(); Object.assign(globalThis,previous); });
+  const tick = remaining => music.sync('event','field',false,'BREAK_RUNNING',remaining);
+  tick(20000);music.unlock();await new Promise(resolve => setImmediate(resolve));
+  assert.deepEqual(fetched,['https://stream.mux.com/abc123/audio.m4a']);
+  context.currentTime=7;tick(13000);
+  let finishVoice;
+  music.during(new Promise(resolve => {finishVoice=resolve;}));tick(73000);
+  assert.deepEqual(starts,[0]);assert.deepEqual(stops,[]);
+  assert.equal(gains[0].at(-1),.16);
+  assert.deepEqual(gains[1].slice(-2),[[1,65],[0,70]]);
+  finishVoice();await new Promise(resolve => setImmediate(resolve));
+  assert.equal(gains[0].at(-1),1);
+  context.currentTime=70;tick(10000);assert.deepEqual(stops,[70]);
+  // A delayed, valid timeout can still arrive after the cutoff.
+  tick(69500);assert.deepEqual(starts,[0,70]);assert.equal(fetched.length,1);
+});
