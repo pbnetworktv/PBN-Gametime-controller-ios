@@ -42,7 +42,7 @@ test('winner clips yield to the field rotation and clock edits preserve the curr
     tick('POINT_LIVE',200000); assert.equal(media.src,undefined);
     tick('BREAK_RUNNING',60000); assert.equal(media.src,'h1.mp3');
     tick('POINT_LIVE',100000); award('p2'); tick('BREAK_RUNNING',60000); assert.equal(media.src,'win2.mp3');
-    media.onerror(); assert.equal(media.src,'h2.mp3');
+    media.error = Error('unavailable'); media.onerror(); assert.equal(media.src,'h2.mp3');
     media.onerror(); assert.equal(media.src,'h1.mp3');
     media.onerror(); assert.equal(media.src,undefined);
     tick('BREAK_RUNNING',45000); assert.equal(media.src,undefined);

@@ -75,10 +75,12 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
     const token = ++generation;
     current = item;
     const {track,start,duration} = item;
-    const finish = () => { if (token === generation) { stopTrack(); pump(); } };
+    // The short unlock sound can end while the HLS module is still loading.
+    if (audio.src === quiet) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
+    const finish = () => { if (token === generation && item.ready) { stopTrack(); pump(); } };
     clipEnd = start + duration;
     audio.onended = finish;
-    audio.onerror = () => failedPlayback(token);
+    audio.onerror = () => { if (item.ready && audio.error) failedPlayback(token); };
     audio.ontimeupdate = () => { if (audio.currentTime >= clipEnd) finish(); };
     audio.onloadedmetadata = () => { if (token === generation && start) audio.currentTime = start; };
     audio.onplaying = () => { if (token === generation) setPlaying(true); };
