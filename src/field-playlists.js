@@ -112,7 +112,7 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
       audio.onloadedmetadata = () => { if (generation === audioGeneration) audio.currentTime = start; };
       audio.onerror = fail;
       if (/\.m3u8(?:\?|$)/i.test(track.playbackUrl) && !audio.canPlayType('application/vnd.apple.mpegurl')) {
-        const moduleUrl = new URL('/game-time-controller/media/hls.mjs', window.location.href);
+        const moduleUrl = new URL('/game-time/field-playlists/player.mjs', window.location.href);
         const { default: Hls } = await import(moduleUrl.href);
         if (closed || generation !== audioGeneration) return;
         if (!Hls.isSupported()) { fail(); return; }
