@@ -1625,9 +1625,43 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   async function reviewSyncConflict() {
     const eventId = state.activeEventId, generation = accountGeneration;
+    if (state.route === "live-controller" && state.sync.conflict) breakMusic.unlock();
     try {
-      const session = await readSecureSession(), saved = await authRequest("/api/game-time/player/controller/" + encodeURIComponent(eventId), {}, session?.token);
+      const path = "/api/game-time/player/controller/" + encodeURIComponent(eventId);
+      const session = await readSecureSession();
+      let saved = await authRequest(path, {}, session?.token);
       if (generation !== accountGeneration || state.activeEventId !== eventId) return;
+      const batch = state.sync.inFlight;
+      if (state.sync.conflict && batch && !state.event.coinChallenge && !saved?.coinResult &&
+          saved?.operatorId === state.ownerUserId && saved.mutationId === batch.mutationId &&
+          saved.revision === batch.revision + 1) {
+        const { localVersion, ...command } = batch;
+        let receipt;
+        try {
+          receipt = await authRequest(path, {
+            method: "PUT", body: JSON.stringify({ ...command, verifyReceipt: true })
+          }, session?.token);
+        } catch (error) {
+          if (error.status !== 409) throw error;
+          saved = await authRequest(path, {}, session?.token);
+        }
+        if (generation !== accountGeneration || state.activeEventId !== eventId ||
+            !state.sync.conflict || state.sync.inFlight?.mutationId !== batch.mutationId) return;
+        if (receipt && receipt.revision === batch.revision + 1) {
+          state.sync.revision = receipt.revision;
+          state.sync.lastSync = now();
+          state.sync.pending = (state.sync.localVersion || 0) === localVersion ? 0 : 1;
+          state.sync.conflict = false;
+          state.sync.error = null;
+          delete state.sync.inFlight;
+          remoteRevisions.set(eventId, receipt.revision);
+          save();
+          render();
+          if (state.sync.pending) queueControllerSync();
+          toast("Score is synced.");
+          return;
+        }
+      }
       captureActiveEventWorkspace();
       conflictPreview = { eventId, generation, saved, local: clone(state.eventWorkspaces[eventId]) };
       const score = (controller) => {
