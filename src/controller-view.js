@@ -105,6 +105,7 @@ export function renderControllerView(view) {
 
     ${reviewing?`<div class="arena-review" role="status"><strong>${view.selectedTeam?"Award 1 point to "+escape(active[view.selectedTeam+"Name"]):"Select the team receiving the point, or choose No point."}</strong></div>`:""}
     ${view.completionMarkup ? `<section class="arena-completion" aria-label="Match result">${view.completionMarkup}</section>` : ""}
+    ${view.preMatchFocus ? `<div data-prematch-focus>${view.preMatchFocus}</div>` : ""}
     ${!reviewing?`<button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>Start</span></button>`:""}
   </section>
   <footer class="arena-footer${view.hasEventTools ? " arena-footer-with-tools" : ""}">

@@ -1027,6 +1027,48 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function getEventLog(eventId = state.activeEventId || state.event?.id) {
     return getLog().filter((entry) => entry.eventId === eventId);
   }
+  const supportsMatchFocus = Capacitor.getPlatform() === "ios" ||
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const focusShortcutKey = "pbn.controller.match-focus-shortcut.v1";
+  let focusShortcutSaved = false;
+  try { focusShortcutSaved = localStorage.getItem(focusShortcutKey) === "1"; } catch {}
+
+  function focusButton(beforeMatch = false) {
+    if (!supportsMatchFocus) return "";
+    if (beforeMatch && focusShortcutSaved) {
+      return '<button type="button" class="secondary wide" data-action="run-match-focus">Turn on Do Not Disturb</button>';
+    }
+    return '<button type="button" class="secondary wide" data-action="match-focus-setup">Set up Do Not Disturb</button>';
+  }
+  function showMatchFocusSetup() {
+    if (!supportsMatchFocus) return;
+    modalBody.innerHTML = `<h2>Do Not Disturb</h2>
+      <p>Before the match, open Control Center, touch and hold <strong>Focus</strong>, then tap <strong>Do Not Disturb</strong>.</p>
+      <p class="muted">In Settings → Focus → Do Not Disturb, choose which people and apps can reach you. Turn off Allow Repeated Calls to silence repeat callers during play.</p>
+      <details${focusShortcutSaved ? " open" : ""}><summary>One-tap setup for match day</summary>
+        <p>In Shortcuts, add the <strong>Set Focus</strong> action. Set Do Not Disturb to <strong>On</strong> until turned off, then name the shortcut <strong>PBN Match Focus</strong>.</p>
+        <button type="button" class="secondary wide" data-action="create-match-focus">Create in Shortcuts</button>
+        <p><label><input type="checkbox" data-focus-installed${focusShortcutSaved ? " checked" : ""}> I’ve saved PBN Match Focus on this device</label></p>
+        <button type="button" class="secondary wide" data-action="run-match-focus"${focusShortcutSaved ? "" : " hidden"}>Turn on Do Not Disturb</button>
+      </details>
+      <div class="button-row"><button type="submit" value="done" class="primary wide" formnovalidate>Done</button></div>`;
+    modalBody.querySelector("[data-focus-installed]").addEventListener("change", event => {
+      focusShortcutSaved = event.target.checked;
+      try { localStorage.setItem(focusShortcutKey, focusShortcutSaved ? "1" : "0"); } catch {}
+      modalBody.querySelector('[data-action="run-match-focus"]').hidden = !focusShortcutSaved;
+      const entry = app.querySelector("[data-prematch-focus]");
+      if (entry) entry.innerHTML = focusButton(true);
+    });
+    if (!modal.open) modal.showModal();
+  }
+  function openMatchFocusShortcut(create) {
+    if (!supportsMatchFocus || (!create && !focusShortcutSaved)) return;
+    // Only launch on the operator's tap. Focus state is managed by the OS.
+    const url = create ? "shortcuts://create-shortcut" : "shortcuts://run-shortcut?name=PBN%20Match%20Focus";
+    if (window.top !== window) window.open(url, "_blank", "noopener");
+    else window.location.assign(url);
+  }
   function audioAlertText() {
     try {
       const last = JSON.parse(sessionStorage.getItem(logStorageKey() + ":pa-alert"));
@@ -2085,6 +2127,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreEnabled,
       typeEnabled: !locked && pending && !c.pointDraftError,
       startBreakEnabled: !locked && c.phase === "READY",
+      preMatchFocus: !locked && c.phase === "READY" ? focusButton(true) : "",
       startBreakLabel: "Start",
       undoEnabled: !locked && c.undoStack.length > 0,
       breakEditable: !locked && !(state.event?.coinChallenge && c.phase === "MATCH_COMPLETE"),
@@ -2343,8 +2386,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       '<button type="button" class="secondary wide" data-action="venue-claim-another">Manage another field</button></details></section>';
   }
   function renderSettings() {
-    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>' + audioAlertMarkup()+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
-    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button>${audioAlertMarkup()}<p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2>' + focusButton() + '<button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>' + audioAlertMarkup()+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
+    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${focusButton()}${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button>${audioAlertMarkup()}<p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
@@ -3497,6 +3540,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     if(button.dataset.playerPath){navigateToGameTime(button.dataset.playerPath);return;}
     const action = button.dataset.action;
+    if (action === "match-focus-setup") return showMatchFocusSetup();
+    if (action === "create-match-focus" || action === "run-match-focus") return openMatchFocusShortcut(action === "create-match-focus");
     if(action==="venue-guide"){
       if(state.route==="settings")route("field-hub");
       return openVenueStep("profile");
