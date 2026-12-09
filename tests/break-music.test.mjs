@@ -51,3 +51,57 @@ test('winner clips yield to the field rotation and clock edits preserve the curr
     music.dispose(); Object.assign(globalThis,previous);
   }
 });
+
+test('a browser advertising native HLS uses Media Source for the PA fade and reschedules a timeout', async () => {
+  const previous = {Audio:globalThis.Audio, window:globalThis.window, document:globalThis.document};
+  const gains = [], attached = [];
+  let media, context;
+  class Engine {
+    constructor() { context = this; this.currentTime = 10; this.state = 'running'; }
+    createGain() {
+      const events = [];
+      const gain = {connect(){},disconnect(){},gain:{
+        cancelScheduledValues: t => events.push(['cancel',t]),
+        setTargetAtTime(){},
+        setValueAtTime: (v,t) => events.push(['set',v,t]),
+        linearRampToValueAtTime: (v,t) => events.push(['ramp',v,t])
+      }};
+      gains.push(events);
+      return gain;
+    }
+    createMediaElementSource() {return {connect(){},disconnect(){}};}
+    async close() {}
+  }
+  class Hls {
+    static isSupported() { return true; }
+    static Events = {ERROR:'error'};
+    on() {}
+    loadSource() {}
+    attachMedia(audio) { attached.push(audio); }
+    destroy() {}
+  }
+  globalThis.window = {ManagedMediaSource:class {}, AudioContext:Engine};
+  globalThis.document = new EventTarget();
+  globalThis.Audio = class {
+    constructor() { media=this; }
+    canPlayType() {return 'probably';}
+    play() {return Promise.resolve();}
+    pause() {}
+    load() {}
+    hasAttribute(name) {return !!this[name];}
+    removeAttribute(name) {delete this[name];}
+  };
+  const music = createBreakMusic({load:async()=>({tracks:[{id:'a',playbackUrl:'house.m3u8'}],house:['a'],victory:{}}),loadHls:async()=>Hls});
+  try {
+    const sync = ms => music.sync('event','field',false,'BREAK_RUNNING',ms);
+    sync(20000); music.unlock(); await new Promise(resolve=>setImmediate(resolve));
+    assert.deepEqual(attached,[media]);
+    const fade=gains[1];
+    assert.deepEqual(fade.slice(-2),[['set',1,15],['ramp',0,20]]);
+    const scheduled=fade.length;
+    context.currentTime=17;sync(13000);assert.equal(fade.length,scheduled);
+    sync(73000);
+    assert.deepEqual(fade.slice(-2),[['set',1,75],['ramp',0,80]]);
+    assert.equal(attached.length,1);
+  } finally {music.dispose();Object.assign(globalThis,previous);}
+});

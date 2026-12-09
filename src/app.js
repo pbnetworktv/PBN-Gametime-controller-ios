@@ -1123,7 +1123,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       c.activeAnchor?.kind === 'break' ? anchoredRemaining(c.activeAnchor) : c.breakMs);
   }
   document.addEventListener('click', () => {
-    if (state.route === 'live-controller' && venueOperator()) breakMusic.unlock();
+    if (state.route === 'live-controller' && venueOperator()) {
+      breakMusic.unlock();
+      if (!window.Capacitor?.isNativePlatform?.()) void unlockCueAudio();
+    }
   }, true);
   window.addEventListener('pagehide', () => breakMusic.clear());
   let unmountVenueAudio;

@@ -1,5 +1,8 @@
 import { venuePreferences } from "@pbnetwork/controller-audio";
 export const VOICE_ASSETS = Object.freeze({
+  "30 seconds": "audio/break-time-0030.mp3",
+  "20 seconds": "audio/break-time-0020.mp3",
+  "10 seconds": "audio/break-time-0010.mp3",
   base: "audio/voice-base.mp3",
   "point approved": "audio/voice-point-approved.mp3",
   "point reversed": "audio/voice-point-reversed.mp3",

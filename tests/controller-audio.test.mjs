@@ -269,3 +269,21 @@ test('three announcement beeps finish before the next voice and cancellation sto
   await audio.stopSpeech(); delays.shift()(); await settle();
   assert.equal(await cancelled, false); assert.equal(h.pending.size, 0);
 });
+
+test("official countdown recordings play alongside the field buzzer without browser speech", async () => {
+  const h = webHarness();
+  const audio = createControllerAudio(h.options);
+  for (const seconds of [30, 20, 10]) {
+    const voice = audio.say(seconds + " seconds", {interrupt: false});
+    assert.equal(h.players[0].src, "./audio/break-time-00" + seconds + ".mp3");
+    if (seconds === 10) {
+      const cue = audio.playCue("field-reference-beep");
+      assert.equal(h.players[1].src, "./audio/field-reference-beep.mp3");
+      h.players[1].end();
+      await cue;
+    }
+    h.players[0].end();
+    assert.equal(await voice, true);
+  }
+  assert.deepEqual(h.spoken, []);
+});
