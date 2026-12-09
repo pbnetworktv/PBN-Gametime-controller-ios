@@ -1,3 +1,4 @@
+import {createBreakMusic} from './break-music.js';
 import { registrationFields, readRegistrationFields, defaultRegistrationProfile, newRegistrationDivision } from './tournament-registration.js';
 import {mountNdaGate} from "./nda-ui.js";
 import {showAccessLoading} from "./access-loading.js";
@@ -1099,7 +1100,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     playlistOwner = owner;
     try {
       const { mountFieldPlaylists } = await import('./field-playlists.js');
-      if (host.isConnected && playlistOwner === owner) unmountFieldPlaylists = mountFieldPlaylists(host, requestFieldData, escapeHtml);
+      if (host.isConnected && playlistOwner === owner) unmountFieldPlaylists = mountFieldPlaylists(host, requestFieldData, escapeHtml, fieldManager.snapshot().hub?.owned);
     } catch {
       if (host.isConnected) {
         playlistOwner = null;
@@ -1107,6 +1108,24 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       }
     }
   }
+  const breakMusic = createBreakMusic({
+    load: (event, field) => requestFieldData('/api/game-time/player/break-music?' + new URLSearchParams({event, field})),
+    loadHls: async () => {
+      const url = new URL('/game-time/field-playlists/player.mjs', window.location.href);
+      return (await import(url.href)).default;
+    }
+  });
+  function syncBreakMusic() {
+    if (state.route !== 'live-controller' || !venueOperator()) { breakMusic.clear(); return; }
+    const c = state.controller;
+    const field = state.event.fieldId || state.event.matchTerms?.fieldId || '';
+    breakMusic.sync(state.activeEventId, field, state.event.source === 'local', c.phase,
+      c.activeAnchor?.kind === 'break' ? anchoredRemaining(c.activeAnchor) : c.breakMs);
+  }
+  document.addEventListener('click', () => {
+    if (state.route === 'live-controller' && venueOperator()) breakMusic.unlock();
+  }, true);
+  window.addEventListener('pagehide', () => breakMusic.clear());
   let unmountVenueAudio;
   function venueOperator() {
     if (!state.authenticated || !ndaApproved || state.authMode !== "member" ||
@@ -1119,6 +1138,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return state.event.source === "local" || state.remoteEvents.some(event => event.id === state.activeEventId);
   }
   function page(content, active, className = "") {
+    if (state.route !== 'live-controller' || !venueOperator()) breakMusic.clear();
     unmountFieldPlaylists?.();
     unmountFieldPlaylists = null;
     playlistOwner = null;
@@ -1153,6 +1173,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         unmountVenueAudio = mountVenueAudio(host, {
           authorized: venueOperator, settingsOnly,
           native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
+          onMusic: value => breakMusic.level(value),
           testBuzzer: () => controllerAudio.testBuzzer()
         });
       }
@@ -1932,6 +1953,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   let pointSelection = null;
   function renderController() {
+    syncBreakMusic();
     if(!controllerMatchesProduct(state.event))return renderMatchControl();
     if (!state.controller?.activeMatch) {
       page(topbar("Live Controller", "event-dashboard") + '<section class="card empty"><h2>No match is ready</h2><p>This event has no scheduled teams yet. Add teams and build its schedule before opening the controller.</p></section>', "event-dashboard");
@@ -2279,7 +2301,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function anchoredRemaining(anchor) {
     return Math.max(0, anchor.startingMs - (Date.now() - anchor.startedAt));
   }
+  let lastMusicTick = 0;
   function updateClocks() {
+    if (Date.now() - lastMusicTick >= 200) { lastMusicTick = Date.now(); syncBreakMusic(); }
     if(state.event?.privateShowcase&&state.event?.showcaseMode==='GAMETIME')return;
     const c = state.controller;
     if (!c.activeAnchor) return;
@@ -2421,7 +2445,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   function speak(text, options) {
-    void controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved", "towel", "team timeout"].includes(String(text).trim().toLowerCase()) ? 3 : 0 });
+    breakMusic.during(controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved", "towel", "team timeout"].includes(String(text).trim().toLowerCase()) ? 3 : 0 }));
   }
   function testAnnouncements() {
     stopControllerAudio();
@@ -2783,6 +2807,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (shouldRender) renderController();
       return;
     }
+    breakMusic.award(confirmation, c.activeMatch);
     const pointAwarded = confirmation?.kind === "approve" || confirmation?.kind === "reverse";
     c.activeMatch.gameMs = c.gameMs;
     if (pointAwarded) {
@@ -2824,6 +2849,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const undoStack = state.controller.undoStack;
     const snapshot = undoStack.pop();
     if (!snapshot) return toast("Nothing to undo.");
+    if (snapshot.pointHistory?.length !== state.controller.pointHistory?.length) breakMusic.undo();
     state.controller = normalizeControllerState({ ...clone(snapshot), undoStack });
     state.standings = eventStandings(state.teams, state.controller);
     const c = state.controller;

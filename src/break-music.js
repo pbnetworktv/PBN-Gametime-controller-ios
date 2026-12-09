@@ -1,0 +1,171 @@
+// Only the operator's controller owns this player. Clock edits never change song identity.
+export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
+  let scope = '', data, retryAt = 0, loading = false, generation = 0;
+  let queue = [], houseIndex = 0, winnerTurns = new Map(), failed = new Set();
+  let audio, player, current, clipEnd = Infinity, playing = false, unlocked = false;
+  let running = false, remaining = 0, volume = 1, calls = 0, blocked = false;
+  let context, gain, source, disposed = false;
+  const quiet = 'data:audio/wav;base64,UklGRiYAAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YQIAAACAgA==';
+
+  function setPlaying(value) {
+    if (playing !== value) { playing = value; onActive(value); }
+  }
+  function mix() {
+    const level = volume * Math.min(1, Math.max(0, (remaining - 10000) / 5000)) * (calls ? 0.16 : 1);
+    if (gain) { gain.gain.cancelScheduledValues(context.currentTime); gain.gain.setTargetAtTime(level, context.currentTime, 0.035); }
+    else if (audio) audio.volume = level;
+  }
+  function stopTrack() {
+    generation++;
+    current = null;
+    clipEnd = Infinity;
+    if (audio && (audio.hasAttribute('src') || player)) {
+      audio.onended = audio.onerror = audio.ontimeupdate = audio.onloadedmetadata = audio.onplaying = null;
+      audio.pause();
+      player?.destroy();
+      player = null;
+      audio.removeAttribute('src');
+      audio.load();
+    }
+    setPlaying(false);
+  }
+  function clear() {
+    scope = '';
+    loading = false;
+    data = null;
+    retryAt = 0;
+    queue = [];
+    winnerTurns.clear();
+    failed.clear();
+    houseIndex = 0;
+    running = false;
+    stopTrack();
+  }
+  function pick() {
+    while (queue.length) {
+      const {keys} = queue.shift();
+      const key = keys.find(k => data.victory[k]?.length);
+      if (!key) continue;
+      const ids = data.victory[key].filter(id => data.tracks.has(id) && !failed.has(id));
+      if (!ids.length) continue;
+      const index = winnerTurns.get(key) || 0;
+      winnerTurns.set(key, index + 1);
+      const track = data.tracks.get(ids[index % ids.length]);
+      const duration = [120,60,30].find(n => remaining >= (n + 10) * 1000 && track['start'+n+'Seconds'] != null) || 30;
+      return { track, start: track['start'+duration+'Seconds'] ?? 0, duration };
+    }
+    for (let i = 0; i < data.house.length; i++) {
+      const id = data.house[houseIndex++ % data.house.length];
+      if (data.tracks.has(id) && !failed.has(id)) return { track:data.tracks.get(id),start:0,duration:Infinity };
+    }
+  }
+  function failedPlayback(token, error) {
+    if (token !== generation || (error?.name === 'AbortError' && !current?.started)) return;
+    if (error?.name === 'NotAllowedError') { blocked = true; setPlaying(false); return; }
+    failed.add(current.track.id);
+    stopTrack();
+    pump();
+  }
+  function play(token) {
+    // Set before play() to avoid scheduling duplicate attempts while its promise is pending.
+    current.started = true;
+    audio.play().catch(error => failedPlayback(token,error));
+  }
+  async function begin(item) {
+    const token = ++generation;
+    current = item;
+    const {track,start,duration} = item;
+    const finish = () => { if (token === generation) { stopTrack(); pump(); } };
+    clipEnd = start + duration;
+    audio.onended = finish;
+    audio.onerror = () => failedPlayback(token);
+    audio.ontimeupdate = () => { if (audio.currentTime >= clipEnd) finish(); };
+    audio.onloadedmetadata = () => { if (token === generation && start) audio.currentTime = start; };
+    audio.onplaying = () => { if (token === generation) setPlaying(true); };
+    mix();
+    try {
+      if (/\.m3u8(?:\?|$)/i.test(track.playbackUrl) && !audio.canPlayType('application/vnd.apple.mpegurl')) {
+        const Hls = await loadHls();
+        if (token !== generation) return;
+        if (!Hls.isSupported()) throw Error('HLS unavailable');
+        player = new Hls();
+        player.on(Hls.Events.ERROR, (_,error) => { if (error.fatal) failedPlayback(token); });
+        player.loadSource(track.playbackUrl);
+        player.attachMedia(audio);
+      } else audio.src = track.playbackUrl;
+      item.ready = true;
+      pump();
+    } catch (error) { failedPlayback(token,error); }
+  }
+  function pump() {
+    if (!audio || !unlocked || !data || !running || remaining <= 10000 || blocked || disposed || document.hidden) return;
+    if (current) { if (current.ready && !current.started) play(generation); return; }
+    const item = pick();
+    if (item) void begin(item);
+  }
+  function unlock() {
+    if (disposed) return;
+    if (!audio) {
+      const element = new Audio();
+      if (!element.canPlayType('audio/mpeg') && !element.canPlayType('application/vnd.apple.mpegurl')) return;
+      audio = element; audio.crossOrigin = 'anonymous'; audio.preload = 'auto';
+      // Web Audio also provides a controllable PA gain on iOS.
+      try {
+        const Engine = window.AudioContext || window.webkitAudioContext;
+        context = new Engine();
+        source = context.createMediaElementSource(audio);
+        gain = context.createGain(); source.connect(gain); gain.connect(context.destination);
+      } catch { gain = null; }
+      audio.src = quiet; audio.play().catch(() => {});
+    }
+    if (context?.state === 'suspended') void context.resume().catch(() => {});
+    unlocked = true;
+    if (blocked && current) current.started = false;
+    blocked = false; pump();
+  }
+  function suspend() {
+    if (current?.started) { current.started = false; audio.pause(); setPlaying(false); }
+  }
+  function visibility() { if (document.hidden) suspend(); }
+  document.addEventListener('visibilitychange',visibility);
+  let requestSequence = 0;
+  function sync(event, field, local, phase, ms) {
+    if (disposed) return;
+    const key = JSON.stringify([event,field,local]);
+    if (key !== scope) { clear(); scope = key; }
+    if (!data && !loading && Date.now() >= retryAt) {
+      loading = true;
+      const seq = ++requestSequence;
+      Promise.resolve().then(() => load(local ? '' : event,field)).then(result => {
+        if (key !== scope || seq !== requestSequence) return;
+        data = {house:result.house, victory:result.victory, tracks:new Map(result.tracks.map(t => [t.id,t]))};
+        loading = false; pump();
+      }).catch(() => { if (key === scope && seq === requestSequence) { loading=false; retryAt=Date.now()+30000; } });
+    }
+    running = phase === 'BREAK_RUNNING';
+    remaining = ms;
+    if (!running && phase !== 'BREAK_PAUSED') {
+      if (current) stopTrack();
+      if (phase === 'POINT_LIVE') queue = [];
+      return;
+    }
+    mix();
+    if ((!running || ms <= 10000) && current?.started) {
+      current.started = false; audio.pause(); setPlaying(false);
+    }
+    pump();
+  }
+  return {
+    sync, unlock, clear,
+    award(point,match) {
+      if (!point?.scoringTeamId || point.matchId !== match?.id) return;
+      const side = point.scoringTeamId === match.leftTeamId ? 'left' : point.scoringTeamId === match.rightTeamId ? 'right' : null;
+      if (!side) return;
+      queue.push({id:point.pointId, keys:['entry:'+match[side+'EntryId'],'side:'+(side === 'left' ? 0 : 1),'team:'+match[side+'Team']]});
+    },
+    undo() { queue = []; stopTrack(); },
+    level(value) { volume = Math.max(0, Math.min(1, value)); mix(); },
+    during(promise) { calls++; mix(); const done = () => { calls--; mix(); }; Promise.resolve(promise).then(done,done); },
+    dispose() { disposed=true; document.removeEventListener('visibilitychange',visibility); clear(); source?.disconnect(); gain?.disconnect(); if (context) void context.close().catch(() => {}); }
+  };
+}
