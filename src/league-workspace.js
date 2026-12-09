@@ -9,6 +9,7 @@
   const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const btn=(action,label,value='',style='')=>'<button type="button" class="'+style+'" data-lw="'+action+'" data-value="'+esc(value)+'">'+esc(label)+'</button>';
   const org=(action,label,attrs='',style='')=>'<button type="button" class="'+style+'" data-org-action="'+action+'" data-org-type="LEAGUE" data-org-id="'+esc(selected)+'" '+attrs+'>'+esc(label)+'</button>';
+  const housePlaylist = '<button type="button" class="secondary" data-route="field-playlists">House playlist</button>';
   const tournament=(label,p='')=>org('event',label,p?'data-program-id="'+esc(p)+'"':'','primary');
   const date=s=>s?new Date(s.slice(0,10)+'T12:00:00').toLocaleDateString(undefined,{month:'short',day:'numeric',year:'numeric'}):'Date pending';
   async function request(url,body){
@@ -29,7 +30,13 @@
 
     list.hidden=false;
     const leagues=[...list.querySelectorAll('.fm-league-id')];
-    if(!leagues.length)return; // The native create-league form handles first-time onboarding.
+    if (!leagues.length) {
+      const heading = list.querySelector('.desk-page-heading');
+      if (heading && !heading.querySelector('[data-route="field-playlists"]')) {
+        heading.insertAdjacentHTML('beforeend', housePlaylist);
+      }
+      return;
+    }
     if(!leagues.some(el=>el.value===selected)){selected=leagues[0].value;tab='Overview';reset();}
     if(list.querySelector('.lw'))return;
     returning=false;
@@ -46,7 +53,7 @@
       const next=await request(endpoint());
       if(seq!==version||!here.isConnected)return;
       data=next;render();
-    }catch(e){if(seq===version&&here.isConnected)here.innerHTML='<p role="alert">'+esc(e.message)+'</p>'+btn('retry','Retry');}
+    }catch(e){if(seq===version&&here.isConnected)here.innerHTML='<p role="alert">'+esc(e.message)+'</p>'+btn('retry','Retry')+housePlaylist;}
   }
   function eventControl(e,label,task="workspace"){
     return '<button type="button" class="primary" data-action="open-remote-event" data-league-task="'+esc(task)+'" data-event-id="'+esc(e.id)+'">'+esc(label)+'</button>';
@@ -119,7 +126,7 @@
     const e=data.events.find(e=>e.id===eventId);
     const body=e&&detail?btn('back','‹ Back')+(detail==='entries'?entries(e):results(e)):tab==='Overview'?overview():tab==='Events'?events():tab==='Standings'?standings():payments();
     portal.innerHTML='<div class="lw-banner">'+(data.logo?'<img alt="" src="'+esc(data.logo)+'">':'')+'<div><small>League organizer</small><h1>'+esc(data.league.name)+'</h1></div></div>'+
-      '<a class="secondary" href="/game-time/fields/'+encodeURIComponent(selected)+'">Open league community</a><div class="lw-switch"><label>League<select data-lw-select="league">'+leagues.map(el=>option(el.value,el.closest("article")?.querySelector("h2")?.textContent||el.value,selected)).join('')+'</select></label>'+org('league','Create league')+'</div>'+
+      '<a class="secondary" href="/game-time/fields/'+encodeURIComponent(selected)+'">Open league community</a><div class="lw-switch"><label>League<select data-lw-select="league">'+leagues.map(el=>option(el.value,el.closest("article")?.querySelector("h2")?.textContent||el.value,selected)).join('')+'</select></label>'+housePlaylist+org('league','Create league')+'</div>'+
       '<nav aria-label="League sections">'+['Overview','Events','Standings','Payments'].map(t=>btn('tab',t,t,t===tab?'selected':'')).join('')+'</nav><div class="lw-body">'+body+'</div><p role="status"></p>';
     portal.parentElement.classList.toggle('lw-settings',tab==='Payments');
     for(const input of leagues)input.closest('article')?.classList.toggle('lw-current',input.value===selected);
