@@ -11,6 +11,9 @@
   function open({user,field,remoteDraft,context,preferredLeague,profileFor,finish,leave}) {
     const storage=key(user,field.id);
     const draft=read(user,field.id,remoteDraft) || {requestId:crypto.randomUUID(),step:'type',name:'',details:'',date:'',endDate:'',time:'',timezone:Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago',league:preferredLeague || '',series:'',teamSize:'5',capacity:'24',format:'Xball',marker:'Electronic'};
+    draft.maxRoster ??= Math.max(+draft.teamSize,8);
+    draft.limitStaff ??= false;
+    draft.maxStaff ??= 2;
     const node=document.createElement('section');
     node.className='fm-panel venue-event-editor';
     let busy=false;
@@ -43,7 +46,7 @@
         (series.length?'<label>Series<select name="series" aria-label="Series">'+option('','Standalone tournament',draft.series)+series.map(p=>option(p.id,p.name,draft.series)).join('')+'</select></label>':'')+
         '<label>Game format<select name="format" aria-label="Game format">'+['Xball','Race-to','Elimination','Capture the flag','Center flag','Other'].map(v=>option(v,v,draft.format)).join('')+'</select></label>'+
         '<label>Marker type<select name="marker" aria-label="Marker type">'+['Electronic','Mechanical','Pump','Mixed'].map(v=>option(v,v,draft.marker)).join('')+'</select></label>'+
-        fieldInput('teamSize','Players per team','number','min="1" max="10" required')+fieldInput('capacity','Maximum teams','number','min="2" max="64" required');
+        fieldInput('teamSize','Players per team','number','min="1" max="10" required')+fieldInput('maxRoster','Maximum roster size','number','min="'+Number(draft.teamSize)+'" max="40" required')+'<label><input name="limitStaff" type="checkbox" '+(draft.limitStaff?'checked':'')+'> Limit pit staff per team</label>'+fieldInput('maxStaff','Maximum pit staff','number',draft.limitStaff?'min="0" step="1" required':'disabled')+fieldInput('capacity','Maximum teams','number','min="2" max="64" required');
       else body=fieldInput('name','Event name','text','minlength="3" maxlength="100" required')+fieldInput('date','Start date','date','required')+fieldInput('time','Start time','time','required')+
         '<label>Time zone<select name="timezone" aria-label="Time zone">'+zones.map(z=>option(z,z,draft.timezone)).join('')+'</select></label>'+fieldInput('endDate','End date (optional)','date')+
         '<label>Event details<textarea name="details" maxlength="3000" rows="4">'+esc(draft.details)+'</textarea></label>';
@@ -55,7 +58,9 @@
     function change(event){
       const control=event.target;
       if(!control.name || !(control.name in draft))return;
-      draft[control.name]=control.value;
+      draft[control.name]=control.type==='checkbox'?control.checked:control.value;
+      if(control.name==='limitStaff')node.querySelector('[name=maxStaff]').disabled=!control.checked;
+      if(control.name==='teamSize')node.querySelector('[name=maxRoster]').min=control.value;
       if(control.name==='league'){draft.series='';draw();}
       save();
     }
@@ -85,7 +90,7 @@
           if(type==='Tournament'){
             const profile=profileFor(date);
             Object.assign(profile,{timeZone:timezone,organizerType:draft.league?'LEAGUE':'FIELD',organizerId:draft.league||field.id,leagueId:draft.league,competitionType:'RANKED',seriesId:draft.series||null,eventScope:draft.series?'SERIES':'ONE_OFF'});
-            Object.assign(profile.divisions[0],{format:draft.format,markerType:draft.marker,teamSize:+draft.teamSize,maxRoster:Math.max(+draft.teamSize,8),capacity:+draft.capacity});
+            Object.assign(profile.divisions[0],{format:draft.format,markerType:draft.marker,teamSize:+draft.teamSize,maxRoster:+draft.maxRoster,maxStaff:draft.limitStaff?+draft.maxStaff:null,capacity:+draft.capacity});
             command.registrationProfile=profile;
           }
           draft.command=command;save();
