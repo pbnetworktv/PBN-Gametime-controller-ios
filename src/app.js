@@ -1027,22 +1027,32 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function getEventLog(eventId = state.activeEventId || state.event?.id) {
     return getLog().filter((entry) => entry.eventId === eventId);
   }
-  const supportsMatchFocus = Capacitor.getPlatform() === "ios" ||
+  const appleFocusDevice = Capacitor.getPlatform() === "ios" ||
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
     (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const supportsMatchFocus = appleFocusDevice || Capacitor.getPlatform() === "android" || /Android|Mobi/i.test(navigator.userAgent);
   const focusShortcutKey = "pbn.controller.match-focus-shortcut.v1";
   let focusShortcutSaved = false;
   try { focusShortcutSaved = localStorage.getItem(focusShortcutKey) === "1"; } catch {}
 
   function focusButton(beforeMatch = false) {
     if (!supportsMatchFocus) return "";
-    if (beforeMatch && focusShortcutSaved) {
+    if (beforeMatch && appleFocusDevice && focusShortcutSaved) {
       return '<button type="button" class="secondary wide" data-action="run-match-focus">Turn on Do Not Disturb</button>';
     }
-    return '<button type="button" class="secondary wide" data-action="match-focus-setup">Set up Do Not Disturb</button>';
+    const label = beforeMatch ? "Show me how" : "Set up Do Not Disturb";
+    return `<button type="button" class="secondary wide" data-action="match-focus-setup">${label}</button>`;
   }
   function showMatchFocusSetup() {
     if (!supportsMatchFocus) return;
+    if (!appleFocusDevice) {
+      modalBody.innerHTML = `<h2>Do Not Disturb</h2>
+        <p>Open Quick Settings and turn on <strong>Do Not Disturb</strong>. On some devices it’s under <strong>Modes</strong>.</p>
+        <p>In device Settings, search for Do Not Disturb. Review allowed callers, messages and apps, and keep media sounds enabled for the field PA.</p>
+        <div class="button-row"><button type="submit" value="done" class="primary wide" formnovalidate>Done</button></div>`;
+      if (!modal.open) modal.showModal();
+      return;
+    }
     modalBody.innerHTML = `<h2>Do Not Disturb</h2>
       <p>Before the match, open Control Center, touch and hold <strong>Focus</strong>, then tap <strong>Do Not Disturb</strong>.</p>
       <p class="muted">In Settings → Focus → Do Not Disturb, choose which people and apps can reach you. Turn off Allow Repeated Calls to silence repeat callers during play.</p>
@@ -1057,13 +1067,13 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       focusShortcutSaved = event.target.checked;
       try { localStorage.setItem(focusShortcutKey, focusShortcutSaved ? "1" : "0"); } catch {}
       modalBody.querySelector('[data-action="run-match-focus"]').hidden = !focusShortcutSaved;
-      const entry = app.querySelector("[data-prematch-focus]");
+      const entry = app.querySelector("[data-focus-action]");
       if (entry) entry.innerHTML = focusButton(true);
     });
     if (!modal.open) modal.showModal();
   }
   function openMatchFocusShortcut(create) {
-    if (!supportsMatchFocus || (!create && !focusShortcutSaved)) return;
+    if (!appleFocusDevice || (!create && !focusShortcutSaved)) return;
     // Only launch on the operator's tap. Focus state is managed by the OS.
     const url = create ? "shortcuts://create-shortcut" : "shortcuts://run-shortcut?name=PBN%20Match%20Focus";
     if (window.top !== window) window.open(url, "_blank", "noopener");
@@ -1238,7 +1248,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
     if (venueOperator()) {
       const settingsOnly = state.route === "settings";
-      const target = settingsOnly ? app.querySelector(".screen .card") : app.querySelector(".arena-header");
+      const target = settingsOnly ? app.querySelector(".screen .card") : app.querySelector("[data-prematch-focus]") || app.querySelector(".arena-header");
       if (target) {
         const host = document.createElement("div");
         target.after(host);

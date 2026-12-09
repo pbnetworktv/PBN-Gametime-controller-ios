@@ -83,6 +83,11 @@ export function renderControllerView(view) {
   return `<div class="arena-controller${view.inactive ? " arena-split" : " arena-single"}${view.completionMarkup ? " arena-complete" : ""}" data-controller-phase="${escape(view.phase)}">
   <div class="arena-atmosphere" aria-hidden="true"><i class="arena-bunker arena-bunker-one"></i><i class="arena-bunker arena-bunker-two"></i><i class="arena-bunker arena-bunker-three"></i><i class="arena-bunker arena-bunker-four"></i></div>
   <header class="arena-header"><span class="arena-brand" aria-label="PBN">PBN</span><div class="arena-heading"><h1>${escape(view.title || "Match Controller")}</h1>${view.syncMarkup || ""}</div>${headerAction}</header>
+  ${view.preMatchFocus ? `<aside class="companion-notice" aria-label="Pre-match reminder" data-prematch-focus>
+    <div><strong>Turn on Do Not Disturb before the match</strong>
+      <p>Calls and notifications on this device can interrupt the start horn, announcements, and music.</p>
+      <div data-focus-action>${view.preMatchFocus}</div>
+    </div></aside>` : ""}
   ${inactiveMarkup(view.inactive)}
   <section class="arena-active" aria-label="${escape(active.label || "Game 1")}, active">
     <div class="arena-active-heading"><h2>${escape(active.label || "Game 1")}</h2><span>${view.settled ? "Final" : "Active"}</span></div>
@@ -105,7 +110,6 @@ export function renderControllerView(view) {
 
     ${reviewing?`<div class="arena-review" role="status"><strong>${view.selectedTeam?"Award 1 point to "+escape(active[view.selectedTeam+"Name"]):"Select the team receiving the point, or choose No point."}</strong></div>`:""}
     ${view.completionMarkup ? `<section class="arena-completion" aria-label="Match result">${view.completionMarkup}</section>` : ""}
-    ${view.preMatchFocus ? `<div data-prematch-focus>${view.preMatchFocus}</div>` : ""}
     ${!reviewing?`<button type="button" class="arena-button arena-start-break" data-action="start-break"${disabled(view.startBreakEnabled && !view.settled)}>${icon("play")}<span>Start</span></button>`:""}
   </section>
   <footer class="arena-footer${view.hasEventTools ? " arena-footer-with-tools" : ""}">
