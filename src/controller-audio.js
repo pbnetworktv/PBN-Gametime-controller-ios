@@ -178,8 +178,8 @@ export function createControllerAudio({
   let active = null;
   let stopCount = 0;
 
-  function report(error) {
-    if (!isAudioCancellation(error)) onError(error);
+  function report(error, label) {
+    if (!isAudioCancellation(error)) onError(error, label);
   }
   function stopWebSpeech() {
     const previous = utteranceJob;
@@ -224,12 +224,13 @@ export function createControllerAudio({
   function synthesize(text) {
     return native ? native.speak({ text, rate: .86, volume: 1 }) : webSpeak(text);
   }
-  function announce(text) {
+  function announce(job) {
+    const text = job.text;
     const asset = VOICE_ASSETS[voiceKey(text)];
     if (!asset) return synthesize(text);
     const playback = native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 8000);
     return Promise.resolve(playback).catch(error => {
-      if (isAudioCancellation(error)) throw error;
+      if (active !== job || isAudioCancellation(error)) throw error;
       return synthesize(text);
     });
   }
@@ -237,16 +238,18 @@ export function createControllerAudio({
     if (active || stopCount || !queue.length) return;
     const job = queue.shift();
     active = job;
+    let label = `“${job.text}” announcement`;
     const finish = (error) => {
       if (active !== job) return;
       active = null;
       job.resolve(!error);
-      if (error) report(error);
+      if (error) report(error, label);
       pump();
     };
-    try { Promise.resolve(announce(job.text)).then(async () => {
+    try { Promise.resolve(announce(job)).then(async () => {
       for (let tick = 0; tick < job.beeps; tick += 1) {
         if (active !== job || stopCount) return;
+        label = `Beep after “${job.text}”`;
         const asset = "audio/field-reference-beep.mp3";
         await (native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 1800));
         if (tick + 1 < job.beeps && active === job) await new Promise(resolve => setTimer(resolve, 100));
@@ -267,9 +270,9 @@ export function createControllerAudio({
         ? (allChannels ? native.stop() : native.stopSpeech())
         : (() => { voice.stop(); stopWebSpeech(); if (allChannels) cue.stop(); })();
       // Web calls remain synchronous inside the user's tap, preserving activation.
-      if (stopping?.then) return stopping.then(done, error => { report(error); done(); });
+      if (stopping?.then) return stopping.then(done, error => { report(error, "Stopping PA audio"); done(); });
       done();
-    } catch (error) { report(error); done(); }
+    } catch (error) { report(error, "Stopping PA audio"); done(); }
     return Promise.resolve();
   }
   function say(text, { interrupt = true, beeps = 0 } = {}) {
@@ -287,7 +290,14 @@ export function createControllerAudio({
     stop: () => { test?.stop(); return clearAnnouncements(true); },
     stopSpeech: () => clearAnnouncements(),
     prepare: (countdownName = "field-reference-beep") => {
-      if (native) return native.prepare().catch(report);
+      if (native) return native.prepare().catch(error => report(error, "PA audio setup"));
+      const context = getContext?.();
+      if (context) {
+        // Fetch and decode short official cues before the clock needs them.
+        // A failed preload is evicted by loadBuffer and retried on playback.
+        const assets = new Set([...Object.values(VOICE_ASSETS), "audio/field-reference-beep.mp3", `audio/${countdownName}.mp3`]);
+        return Promise.allSettled([...assets].map(asset => loadBuffer(context, asset)));
+      }
       return Promise.all([voice.unlock(VOICE_ASSETS.base), cue.unlock(`audio/${countdownName}.mp3`)]);
     },
     testBuzzer: async () => {

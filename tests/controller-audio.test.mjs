@@ -287,3 +287,44 @@ test("official countdown recordings play alongside the field buzzer without brow
   }
   assert.deepEqual(h.spoken, []);
 });
+
+test('PA failures identify the missed voice or the following beep and ignore intentional stops', async () => {
+  const h = nativeHarness(), issues = [];
+  const audio = createControllerAudio({native:h.native, onError:(error, label) => issues.push([label,error.code])});
+  const speech = audio.say('Game started');
+  await settle(); h.finish('speech', error('AUDIO_SESSION_ERROR'));
+  assert.equal(await speech, false);
+  const timeout = audio.say('Team timeout', {beeps:3});
+  await settle(); h.finish('voice'); await settle();
+  h.finish('voice', error('PLAYBACK_TIMEOUT'));
+  assert.equal(await timeout, false);
+  const obsolete = audio.say('Base');
+  await audio.stop(); assert.equal(await obsolete,false);
+  assert.deepEqual(issues, [['“Game started” announcement','AUDIO_SESSION_ERROR'],['Beep after “Team timeout”','PLAYBACK_TIMEOUT']]);
+});
+
+test('preparation decodes upcoming official calls before playback and retries a failed warmup', async t => {
+  const seen = [];
+  const original = globalThis.fetch;
+  t.after(() => {globalThis.fetch = original;});
+  globalThis.fetch = async url => {
+    seen.push(url);
+    const ok = !url.includes('0030') || seen.filter(x=>x===url).length > 1;
+    return {ok,arrayBuffer:async () => new ArrayBuffer(1)};
+  };
+  let node;
+  const context = {decodeAudioData:async () => ({}), destination:{},
+    createGain:() => ({gain:{},connect(){},disconnect(){}}),
+    createBufferSource:() => (node={connect(){},disconnect(){},start(){}})};
+  const h=webHarness(), errors=[];
+  const audio=createControllerAudio({...h.options,getContext:() => context,onError:e=>errors.push(e)});
+  await audio.prepare();
+  assert.equal(new Set(seen).size,Object.keys(VOICE_ASSETS).length+1);
+  const first=audio.say('10 seconds');
+  await settle();node.onended();assert.equal(await first,true);
+  assert.equal(seen.filter(x=>x.endsWith('0010.mp3')).length,1);
+  const next=audio.say('30 seconds');
+  await settle();node.onended();assert.equal(await next,true);
+  assert.equal(seen.filter(x=>x.endsWith('0030.mp3')).length,2);
+  assert.deepEqual(errors,[]);
+});

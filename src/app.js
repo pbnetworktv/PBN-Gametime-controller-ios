@@ -262,15 +262,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let audioContext = null;
   let cueSequence = 0;
   let cueCompletionTimer = null;
-  let lastAudioErrorAt = 0;
+  let lastAudioError = null;
   const controllerAudio = createControllerAudio({
       getContext: ensureAudio,
     native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
-    onError: () => {
-      if (Date.now() - lastAudioErrorAt < 3e3) return;
-      lastAudioErrorAt = Date.now();
-      toast("Could not play the announcement. Try Test announcements in Settings.");
-    }
+    onError: reportAudioError
   });
   let authView = "sign-in";
   let loginNotice = "";
@@ -1031,12 +1027,41 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function getEventLog(eventId = state.activeEventId || state.event?.id) {
     return getLog().filter((entry) => entry.eventId === eventId);
   }
-  function toast(message) {
+  function audioAlertText() {
+    try {
+      const last = JSON.parse(sessionStorage.getItem(logStorageKey() + ":pa-alert"));
+      if (typeof last?.message === "string" && Number.isFinite(last.at)) {
+        const time = new Date(last.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+        return `Last PA alert at ${time} · ${last.message}`;
+      }
+    } catch {}
+    return "";
+  }
+  function audioAlertMarkup() {
+    return '<p class="muted" data-pa-alert aria-live="polite">' + escapeHtml(audioAlertText()) + '</p>';
+  }
+  function reportAudioError(error, label) {
+    const code = error?.code || error?.error || error?.name;
+    let reason = "playback failed";
+    if (["not-allowed", "NotAllowedError"].includes(code)) reason = "the device blocked playback";
+    else if (code === "PLAYBACK_TIMEOUT") reason = "playback timed out";
+    else if (["UNAVAILABLE", "voice-unavailable", "language-unavailable", "synthesis-unavailable"].includes(code)) reason = "the device voice was unavailable";
+    else if (["AUDIO_SESSION_ERROR", "audio-busy", "audio-hardware"].includes(code)) reason = "the audio output was unavailable";
+    const message = `${label} — ${reason}.`;
+    const at = Date.now();
+    try { sessionStorage.setItem(logStorageKey() + ":pa-alert", JSON.stringify({at, message})); } catch {}
+    const detail = document.querySelector("[data-pa-alert]");
+    if (detail) detail.textContent = audioAlertText();
+    if (lastAudioError?.message === message && at - lastAudioError.at < 3000) return;
+    lastAudioError = {message, at};
+    toast(message, 5000);
+  }
+  function toast(message, duration = 2200) {
     const el = $("#toast");
     el.textContent = message;
     el.classList.add("show");
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => el.classList.remove("show"), 2200);
+    toast.timer = setTimeout(() => el.classList.remove("show"), duration);
   }
   function formatMs(ms) {
     const total = Math.max(0, Math.ceil(ms / 1e3));
@@ -2318,8 +2343,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       '<button type="button" class="secondary wide" data-action="venue-claim-another">Manage another field</button></details></section>';
   }
   function renderSettings() {
-    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>'+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
-    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>' + audioAlertMarkup()+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
+    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button>${audioAlertMarkup()}<p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
