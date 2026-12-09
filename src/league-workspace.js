@@ -126,7 +126,7 @@
     const e=data.events.find(e=>e.id===eventId);
     const body=e&&detail?btn('back','‹ Back')+(detail==='entries'?entries(e):results(e)):tab==='Overview'?overview():tab==='Events'?events():tab==='Standings'?standings():payments();
     portal.innerHTML='<div class="lw-banner">'+(data.logo?'<img alt="" src="'+esc(data.logo)+'">':'')+'<div><small>League organizer</small><h1>'+esc(data.league.name)+'</h1></div></div>'+
-      '<a class="secondary" href="/game-time/fields/'+encodeURIComponent(selected)+'">Open league community</a><div class="lw-switch"><label>League<select data-lw-select="league">'+leagues.map(el=>option(el.value,el.closest("article")?.querySelector("h2")?.textContent||el.value,selected)).join('')+'</select></label>'+housePlaylist+org('league','Create league')+'</div>'+
+      '<a class="secondary" href="/game-time/fields/'+encodeURIComponent(selected)+'">Open league community</a><div class="lw-switch"><label>League<select data-lw-select="league">'+leagues.map(el=>option(el.value,el.closest("article")?.querySelector("h2")?.textContent||el.value,selected)).join('')+'</select></label>'+'<button type="button" class="secondary" data-route="field-bookings" data-booking-league="'+esc(selected)+'">League bookings</button>'+housePlaylist+org('league','Create league')+'</div>'+
       '<nav aria-label="League sections">'+['Overview','Events','Standings','Payments'].map(t=>btn('tab',t,t,t===tab?'selected':'')).join('')+'</nav><div class="lw-body">'+body+'</div><p role="status"></p>';
     portal.parentElement.classList.toggle('lw-settings',tab==='Payments');
     for(const input of leagues)input.closest('article')?.classList.toggle('lw-current',input.value===selected);
