@@ -16,3 +16,6 @@
 .fp-order {padding:0;counter-reset:track}
 .fp-order li {border-bottom:1px solid #59728a44;padding:.55rem 0;counter-increment:track}
 .fp-order li span::before {content:counter(track) ". ";font-variant-numeric:tabular-nums}
+.field-playlists .fp-shuffle {display:inline-flex;align-items:center;gap:.6rem}
+.fp-shuffle span {font-size:.8em;font-weight:700}
+.field-playlists .fp-shuffle[aria-pressed="true"] {border-color:currentColor;color:var(--accent,#c4f052)}

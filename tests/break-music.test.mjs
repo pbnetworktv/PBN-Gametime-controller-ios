@@ -105,3 +105,40 @@ test('a browser advertising native HLS uses Media Source for the PA fade and res
     assert.equal(attached.length,1);
   } finally {music.dispose();Object.assign(globalThis,previous);}
 });
+
+test('shuffled house cycles play every available song once and resume after a victory clip', async t => {
+  const previous = {Audio:globalThis.Audio, window:globalThis.window, document:globalThis.document};
+  const played = [];
+  let media;
+  globalThis.window = {};
+  globalThis.document = new EventTarget();
+  globalThis.Audio = class {
+    constructor() { media = this; }
+    canPlayType() { return 'probably'; }
+    play() { if (this.src.endsWith('.mp3')) played.push(this.src); return Promise.resolve(); }
+    pause() {}
+    load() {}
+    hasAttribute(key) { return !!this[key]; }
+    removeAttribute(key) { delete this[key]; }
+  };
+  const house = ['b','gone','c','a'];
+  const tracks = ['a','b','c','winner'].map(id => ({id,playbackUrl:id+'.mp3'}));
+  const music = createBreakMusic({load:async()=>({tracks,house,houseShuffle:true,victory:{'entry:red':['winner']}})});
+  t.after(() => {music.dispose(); Object.assign(globalThis,previous);});
+  const tick = ms => music.sync('event','field',false,'BREAK_RUNNING',ms);
+  tick(60000); music.unlock();
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(played,['b.mp3']);
+  music.award({pointId:'p',matchId:'m',scoringTeamId:'t'},{id:'m',leftTeamId:'t',leftEntryId:'red'});
+  media.onended();assert.equal(media.src,'winner.mp3');
+  tick(14000); tick(74000);
+  assert.deepEqual(played,['b.mp3','winner.mp3']);
+  media.onended(); media.onended();
+  assert.deepEqual(played.slice(-2),['c.mp3','a.mp3']);
+  for(let cycle=0;cycle<6;cycle++) {
+    const previousLast=media.src;
+    media.onended(); assert.notEqual(media.src,previousLast);
+    media.onended(); media.onended();
+    assert.deepEqual(played.slice(-3).sort(),['a.mp3','b.mp3','c.mp3']);
+  }
+});

@@ -1,7 +1,9 @@
+import { shuffledHouseOrder } from './house-order.js';
+
 // Only the operator's controller owns this player. Clock edits never change song identity.
 export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
   let scope = '', data, retryAt = 0, loading = false, generation = 0;
-  let queue = [], houseIndex = 0, winnerTurns = new Map(), failed = new Set();
+  let queue = [], houseQueue = [], lastHouseId = null, winnerTurns = new Map(), failed = new Set();
   let audio, player, current, clipEnd = Infinity, playing = false, unlocked = false;
   let running = false, remaining = 0, volume = 1, calls = 0, blocked = false;
   let context, gain, fadeGain, fadeDeadline, source, disposed = false;
@@ -55,7 +57,8 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
     queue = [];
     winnerTurns.clear();
     failed.clear();
-    houseIndex = 0;
+    houseQueue = [];
+    lastHouseId = null;
     running = false;
     fadeDeadline = null;
     stopTrack();
@@ -73,9 +76,16 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
       const duration = [120,60,30].find(n => remaining >= (n + 10) * 1000 && track['start'+n+'Seconds'] != null) || 30;
       return { track, start: track['start'+duration+'Seconds'] ?? 0, duration };
     }
-    for (let i = 0; i < data.house.length; i++) {
-      const id = data.house[houseIndex++ % data.house.length];
-      if (data.tracks.has(id) && !failed.has(id)) return { track:data.tracks.get(id),start:0,duration:Infinity };
+    const available = id => data.tracks.has(id) && !failed.has(id);
+    while (houseQueue.length && !available(houseQueue[0])) houseQueue.shift();
+    if (!houseQueue.length) {
+      const ids = data.house.filter(available);
+      houseQueue = data.houseShuffle && lastHouseId !== null ? shuffledHouseOrder(ids, lastHouseId) : ids;
+    }
+    const id = houseQueue.shift();
+    if (id !== undefined) {
+      lastHouseId = id;
+      return { track: data.tracks.get(id), start: 0, duration: Infinity };
     }
   }
   function failedPlayback(token, error) {
@@ -172,7 +182,7 @@ export function createBreakMusic({load, loadHls, onActive = (_playing) => {}}) {
       const seq = ++requestSequence;
       Promise.resolve().then(() => load(local ? '' : event,field)).then(result => {
         if (key !== scope || seq !== requestSequence) return;
-        data = {house:result.house, victory:result.victory, tracks:new Map(result.tracks.map(t => [t.id,t]))};
+        data = {house:result.house, houseShuffle:result.houseShuffle === true, victory:result.victory, tracks:new Map(result.tracks.map(t => [t.id,t]))};
         loading = false; pump();
       }).catch(() => { if (key === scope && seq === requestSequence) { loading=false; retryAt=Date.now()+30000; } });
     }
