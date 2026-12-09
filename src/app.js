@@ -647,17 +647,18 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   });
 
+  async function requestFieldData(path, options3 = {}) {
+    const generation = accountGeneration, owner = state.ownerUserId;
+    const session = await readSecureSession();
+    if (generation !== accountGeneration || owner !== state.ownerUserId || state.authMode !== "member" || !hasMemberSession(session)) throw Error("Sign in to your PBN account to manage a field.");
+    const result = await authRequest(path, options3, session.token);
+    if (generation !== accountGeneration || owner !== state.ownerUserId) throw Error("The signed-in account changed.");
+    return result;
+  }
   const fieldManager = createFieldManager({
     root: app,
     stamp: () => `${state.ownerUserId}:${accountGeneration}`,
-    request: async (path, options3 = {}) => {
-      const generation = accountGeneration, owner = state.ownerUserId;
-      const session = await readSecureSession();
-      if (generation !== accountGeneration || owner !== state.ownerUserId || state.authMode !== "member" || !hasMemberSession(session)) throw Error("Sign in to your PBN account to manage a field.");
-      const result = await authRequest(path, options3, session.token);
-      if (generation !== accountGeneration || owner !== state.ownerUserId) throw Error("The signed-in account changed.");
-      return result;
-    },
+    request: requestFieldData,
     changed: () => {
       if (!startupLoading && !modal.open && ["field-hub", "command-home", "settings", "all-events"].includes(state.route)) render();
     },
@@ -803,7 +804,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (guideKey!==[accountGeneration,state.member?.id,current.selected].join(":")) {fullVenue=false;tourStep=-1;}
     if (!fullVenue && renderVenueGuide()) return;
     const m = fieldManager.snapshot();
-    page((m.hub?.owned.length ? dashboardActions() : '') + (guideNode?.guideStatus().complete ? "" : learning.entry("venue")) + fieldManager.fieldsView(), "command-home", "command-screen field-manager-screen");
+    page((m.hub?.owned.length ? dashboardActions() : '') + (guideNode?.guideStatus().complete ? "" : learning.entry("venue")) + '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' + fieldManager.fieldsView(), "command-home", "command-screen field-manager-screen");
     if (fullVenue && guideNode?.guideStatus().complete) {
       const shell=app.querySelector(".app-shell");
       if(shell){
@@ -914,6 +915,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       state.route = "field-hub";
       fullVenue = false;
     }
+    if (!playerController && !pendingEventId && new URLSearchParams(location.search).get('view') === 'field-playlists') state.route = 'field-playlists';
     if (resumeStaffInvite()) await staffInviteOpening;
     else await resumeEventHandoff();
     if (generation !== accountGeneration) return false;
@@ -1051,7 +1053,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if(playerController && ['field-hub','all-events','event-library','role-choice','leagues','league-home','staff','join-staff'].includes(name))name='match-control';
     if(name!=="all-events")venueEventNode=null;
     if (name !== "training-controller") controllerTraining.stop();
-    if (state.event?.visibility === "DELETED" && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
+    if (state.event?.visibility === "DELETED" && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
       toast("Restore this listing from Deleted listings before opening its event tools.");
       name = "command-home";
     }
@@ -1085,6 +1087,26 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function topbar(title, back = "event-dashboard") {
     return `<header class="topbar"><button class="icon-btn" data-route="${back}" aria-label="Back">&#8592;</button><h1>${escapeHtml(title)}</h1>${connectionStatusButton()}</header>`;
   }
+  let unmountFieldPlaylists;
+  let playlistOwner;
+  async function renderFieldPlaylists() {
+    if (playerController || state.authMode !== 'member' || !ndaApproved) return route('settings');
+    const owner = state.ownerUserId + ':' + accountGeneration;
+    if (playlistOwner === owner && app.querySelector('[data-field-playlists]')) return;
+    page('<div class="field-playlists" data-field-playlists><p role="status">Loading anthems…</p></div>', 'settings', 'command-screen field-manager-screen');
+    const host = app.querySelector('[data-field-playlists]');
+    if (!host) return;
+    playlistOwner = owner;
+    try {
+      const { mountFieldPlaylists } = await import('./field-playlists.js');
+      if (host.isConnected && playlistOwner === owner) unmountFieldPlaylists = mountFieldPlaylists(host, requestFieldData, escapeHtml);
+    } catch {
+      if (host.isConnected) {
+        playlistOwner = null;
+        host.innerHTML = '<p role="alert">Could not load field playlists.</p><button class="secondary" data-route="field-playlists">Retry</button>';
+      }
+    }
+  }
   let unmountVenueAudio;
   function venueOperator() {
     if (!state.authenticated || !ndaApproved || state.authMode !== "member" ||
@@ -1097,6 +1119,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return state.event.source === "local" || state.remoteEvents.some(event => event.id === state.activeEventId);
   }
   function page(content, active, className = "") {
+    unmountFieldPlaylists?.();
+    unmountFieldPlaylists = null;
+    playlistOwner = null;
     unmountVenueAudio?.();
     unmountVenueAudio = null;
     if (startupLoading) {
@@ -1117,7 +1142,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const pageDocument = app.ownerDocument;
     pageDocument.body?.classList.toggle("event-desk", desk);
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
-    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
+    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
     if (venueOperator()) {
       const settingsOnly = state.route === "settings";
@@ -1142,6 +1167,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     "event-library": renderCommandHome,
     "scrimmage-library": renderCommandHome,
     "field-hub": renderFieldHub,
+    "field-playlists": renderFieldPlaylists,
     "match-control": renderMatchControl,
     "learning-center": () => page(learning.hub(), "settings", "command-screen field-manager-screen"),
     "training-controller": renderControllerTraining,
@@ -2232,7 +2258,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   function renderSettings() {
     if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>'+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
-    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span><button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
