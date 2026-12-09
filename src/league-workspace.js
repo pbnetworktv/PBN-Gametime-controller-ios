@@ -102,6 +102,7 @@
   function entries(e){
     return '<h3>'+esc(e.name)+'</h3><p>'+e.entries.length+' registered · '+e.entries.filter(r=>r.checkedIn).length+' checked in</p>'+
       (e.entries.map(r=>'<article class="lw-row"><strong>'+esc(r.name)+'</strong><p>'+esc(e.divisions.find(d=>d.id===r.divisionId)?.name)+' · '+esc(r.payment.toLowerCase())+'</p>'+
+      (r.kind==='TEAM'?'<details><summary>Players and pit staff</summary><p>Players · '+esc((r.players||[]).join(', ')||'None')+'</p><p>Pit staff · '+esc((r.staff||[]).join(', ')||'None')+'</p></details>':'')+
       (r.checkedIn?'✓ Checked in':btn('checkin','Check in',r.id))+'</article>').join('')||'<p>No registrations yet.</p>')+'<details class="lw-row"><summary>Add manual entry</summary><form data-lw-manual><label>Division<select name="divisionId">'+e.divisions.map(d=>option(d.id,d.name,'')).join('')+'</select></label><label>Entry name<input name="name" minlength="2" maxlength="80" required></label><label>Reason for manual registration<input name="reason" maxlength="500" required></label><button>Add entry</button></form></details>'+eventControl(e,'Open tournament workspace');
   }
   function results(e){

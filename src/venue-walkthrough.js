@@ -46,6 +46,7 @@ window.createVenueWalkthrough = function (options) {
       }).join('');
   }
   node.addEventListener('change',e=>{
+    if(e.target.name==='limitStaff'){node.querySelector('[name=maxStaff]').disabled=!e.target.checked;return;}
     const row=e.target.closest('.guide-day');if(!row || e.target.type!=='checkbox')return;
     const on=e.target.checked;row.querySelector('[data-status]').textContent=on?'Open':'Closed';
     row.querySelector('.guide-times').hidden=!on;
@@ -92,13 +93,14 @@ window.createVenueWalkthrough = function (options) {
     }
     const summary='<dl>'+[['League',league()?.name],['Event',draft.name],['When',[draft.date,draft.time,draft.timezone].join(' · ')],['Venue',selectedSite()?.name],['Format',draft.format]].map(([k,v])=>'<dt>'+esc(k)+'</dt><dd>'+esc(v)+'</dd>').join('')+'</dl>';
     if(step==='confirm') return screen('Confirm event details',summary,'Confirm and set rules','Edit details');
-    if(step==='rules') return screen('Set the division rules',input('division','Division name',draft.division||'Open')+select('marker','Marker type',list(['Electronic','Mechanical','Pump','Mixed']),draft.marker)+input('capacity','Maximum teams',draft.capacity||24,'number','min="1" max="256" required')+input('size','Players on field per team (5 for 5v5)',draft.size||5,'number','min="1" max="20" required')+input('roster','Maximum roster per team',draft.roster||8,'number','min="1" max="40" required'),'Continue','Back');
+    if(step==='rules') return screen('Set the division rules',input('division','Division name',draft.division||'Open')+select('marker','Marker type',list(['Electronic','Mechanical','Pump','Mixed']),draft.marker)+input('capacity','Maximum teams',draft.capacity||24,'number','min="1" max="256" required')+input('size','Players on field per team (5 for 5v5)',draft.size||5,'number','min="1" max="20" required')+input('roster','Maximum roster per team',draft.roster||8,'number','min="1" max="40" required')+'<label><input name="limitStaff" type="checkbox" '+(draft.limitStaff?'checked':'')+'> Limit pit staff per team</label>'+input('maxStaff','Maximum pit staff',draft.maxStaff??2,'number',draft.limitStaff?'min="0" step="1" required':'disabled'),'Continue','Back');
     if(step==='clock') return screen('Set the match clock',input('minutes','Match length in minutes',draft.minutes||10,'number','min="1" max="180" required')+input('pause','Between points in seconds',draft.pause||120,'number','min="10" max="1800" required')+input('turnaround','Between matches in seconds',draft.turnaround??300,'number','min="0" max="3600" required')+input('timeouts','Timeouts per team',draft.timeouts??1,'number','min="0" max="5" required')+input('timeoutLength','Timeout length in seconds',draft.timeoutLength||60,'number','min="10" max="600" required')+(draft.format==='Race-to'?input('points','Points to win',draft.points||3,'number','min="1" max="7" required'):''),'Review tournament','Back');
     if(step==='review') return screen('Save this tournament?',summary+'<p>'+esc(draft.division)+' · '+esc(draft.size)+'v'+esc(draft.size)+' · '+esc(draft.marker)+' · '+esc(draft.capacity)+' teams · '+esc(draft.roster)+' per roster</p><p>'+esc(draft.minutes)+' minute matches · '+esc(draft.pause)+' seconds between points</p><p>The tournament starts private. Open its workspace to set registration and publish.</p>','Save private tournament','Back');
     if(step==='saved') return screen('Your tournament is ready','<p>'+esc(draft.name)+'</p>'+action('another','Schedule another tournament'),'Open event workspace');
   }
   function capture(form){
     if(['league','contact',...stages].includes(step)) Object.assign(draft,Object.fromEntries(new FormData(form)));
+    if(step==='rules')draft.limitStaff=form.elements.limitStaff.checked;
     draft.step=step;remember();
   }
   function go(s){step=s;draft.step=s;remember();draw();}
@@ -138,7 +140,7 @@ window.createVenueWalkthrough = function (options) {
       if(!draft.command){
         const profile=defaultProfile(draft.date), division=profile.divisions[0], program=organizers().programs.find(x=>x.id===draft.program&&x.organizerId===league().id);
         Object.assign(profile,{timeZone:draft.timezone,organizerType:'LEAGUE',organizerId:league().id,leagueId:league().id,leagueName:league().name,competitionType:'RANKED',eventScope:program?.kind||'ONE_OFF',seriesId:program?.kind==='SERIES'?program.id:null,seasonId:program?.kind==='SEASON'?program.id:null});
-        Object.assign(division,{name:draft.division,format:draft.format,markerType:draft.marker,teamSize:+draft.size,maxRoster:+draft.roster,capacity:+draft.capacity});
+        Object.assign(division,{name:draft.division,format:draft.format,markerType:draft.marker,teamSize:+draft.size,maxRoster:+draft.roster,maxStaff:draft.limitStaff?+draft.maxStaff:null,capacity:+draft.capacity});
         draft.command={requestId:crypto.randomUUID(),kind:'TOURNAMENT',date:draft.date,endDate:draft.date,time:draft.time,timezone:draft.timezone,fieldId:draft.site,name:draft.name,teams:[],registrationProfile:profile,format:draft.format==='Race-to'?'Race-to':'Uncapped',raceTo:+draft.points||3,deckStyle:'SINGLE',visibility:'PRIVATE',matchTerms:{mode:'TIMED',matchMinutes:+draft.minutes,breakSeconds:+draft.pause,betweenMatchesSeconds:+draft.turnaround,timeoutsPerTeam:+draft.timeouts,timeoutSeconds:+draft.timeoutLength}};remember();
       }
       let saved;
