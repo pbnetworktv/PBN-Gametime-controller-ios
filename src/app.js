@@ -3285,7 +3285,21 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     route("live-controller");
     if (venue && state.authMode === "member" && modalBody.dataset.practiceOnly !== "true") void publishCurrentEvent();
   }
-  function runEvent() {
+  function paidLeagueDraw() {
+      const p=state.event?.registrationProfile;
+      return !playerController && state.event?.source==='PBN' && !state.event.privateShowcase &&
+        p?.competitionType==='RANKED' && p.divisions?.some(d=>[d.earlyPriceCents,d.regularPriceCents,d.latePriceCents].some(n=>n>0));
+    }
+    function reviewRegisteredDraw() {
+      const ev=state.event;
+      if(!window.openTournamentPaymentReview)return toast('Open Manage registrations to review entry payments.');
+      window.openTournamentPaymentReview(ev,null,(path,body)=>requestFieldData(path,{method:'POST',body:JSON.stringify(body)}),async()=>{
+        if(state.activeEventId!==ev.id)return;
+        await activateRemoteEvent(state.remoteEvents.find(e=>e.id===ev.id)||ev,{openControl:false});
+      });
+    }
+    function runEvent() {
+      if(paidLeagueDraw() && !state.session?.active && !state.scheduleDraft?.published)return reviewRegisteredDraw();
     if(!controllerMatchesProduct(state.event))return toast("Open this event in its controller workspace.");
     const eventId = state.activeEventId || state.event?.id;
     if (!eventId || eventId !== state.event?.id) return toast("This event could not be identified. Reopen it from My PBN events.");
@@ -3739,6 +3753,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       save();
       renderScheduleBuilder();
     } else if (action === "publish-schedule") {
+        if(paidLeagueDraw())return reviewRegisteredDraw();
       state.scheduleDraft.published = true;
       state.event.status = "Published";
       logAction("SCHEDULE_PUBLISHED", { version: state.scheduleDraft.version });
