@@ -1,0 +1,28 @@
+.bk {max-width:52rem;margin:0 auto;width:100%;color:inherit}
+.bk h1,.bk h2,.bk p {margin:.45rem 0}.bk h1 {font-size:clamp(1.65rem,4vw,2.5rem)}.bk h2 {font-size:1.22rem}
+.bk-workspace,.bk-row small,.bk-hint,.bk-group>small {color:var(--bk-muted,#aab9c6);font-size:.9rem}
+.bk-head,.bk-section,.bk-week-nav,.bk-actions {display:flex;align-items:center;justify-content:space-between;gap:.65rem;flex-wrap:wrap}
+.bk-head {margin:.6rem 0 1rem}.bk-section {margin:1.1rem 0 .6rem}
+.bk button,.bk-shortcut {border:1px solid #4f6273;border-radius:.55rem;background:#192938;color:#f1f4f5;min-height:42px;padding:.48rem .75rem;font:inherit;font-weight:650;cursor:pointer}
+.bk button.primary,.bk-shortcut {background:#c1f35c;color:#0d191e;border-color:#c1f35c}.bk-shortcut {margin:0 0 .8rem;display:inline-block}
+.bk :focus-visible,.bk-shortcut:focus-visible {outline:3px solid #91ccff;outline-offset:2px}
+.bk-tabs,.bk-week {display:grid;gap:.25rem}.bk-tabs {grid-template-columns:repeat(3,1fr);margin:.8rem 0 1rem}.bk-week {grid-template-columns:repeat(7,minmax(0,1fr))}
+.bk [aria-pressed=true] {color:#d5ff85;background:#243c2d;border-color:#bbec68}
+.bk-week button {padding:.35rem .1rem;display:grid;justify-items:center;align-content:center;gap:.18rem}.bk-week i {width:.33rem;height:.33rem;border-radius:50%}.bk-dot {background:#c1f35c}
+.bk-week-nav {margin-bottom:.55rem}.bk-week-nav label {flex:1;max-width:13rem}.bk .bk-week-nav input {min-width:0}
+.bk-row {box-sizing:border-box;display:flex;align-items:center;justify-content:space-between;gap:.75rem;width:100%;margin:.35rem 0;text-align:left;border:1px solid #425364;border-radius:.55rem;padding:.78rem;background:#152535;color:#f1f4f5}
+.bk-row strong,.bk-row small {display:block;overflow-wrap:anywhere}.bk-row small {margin-top:.14rem}.bk-status {white-space:nowrap;color:#d3eab1;font-size:.8rem}
+.bk label {display:grid;gap:.25rem;font-weight:600;font-size:.9rem;margin:.4rem 0;color:inherit;min-width:0}
+.bk input,.bk select,.bk textarea {box-sizing:border-box;background:#101d2b;color:#f1f4f5;border:1px solid #506275;border-radius:.45rem;padding:.5rem;width:100%;min-width:0;font:inherit;font-size:1rem;min-height:42px;color-scheme:dark}
+.bk textarea {min-height:4rem}.bk fieldset,.bk details {border:1px solid #526172;border-radius:.55rem;margin:.8rem 0;padding:.65rem}.bk summary {cursor:pointer;font-weight:650;min-height:28px}
+.bk-pair {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.6rem}.bk [hidden] {display:none!important}
+.bk-footer {margin:1.3rem 0}.bk [role=alert] {color:#ffbabb}.bk [role=alert]:empty {display:none}.bk-group {margin:.75rem 0}
+@media(max-width:440px){.bk-week-nav button,.bk-tabs button {padding:.35rem .45rem;font-size:.88rem}.bk-week-nav {flex-wrap:nowrap}.bk-actions {justify-content:flex-end}.bk .bk-row {gap:.35rem}}
+
+.bk-arrival {display:flex;align-items:center;gap:.4rem}.bk-arrival>.bk-row {flex:1;min-width:0}.bk-arrival>button:last-child:not(:first-child) {white-space:nowrap}.bk a {color:#9cd7ff}
+@media print {body:has(.bk-print) * {visibility:hidden!important}body:has(.bk-print) .bk-print,body:has(.bk-print) .bk-print * {visibility:visible!important;color:#111!important;background:white!important}.bk-print {position:absolute;inset:0 auto auto 0;width:100%;font:12pt/1.4 sans-serif}.bk-group {break-inside:avoid}}
+.event-desk .bk {--bk-muted:#536274}.event-desk .bk button:not(.primary),.event-desk .bk .bk-row {color:#172a41;background:#fff;border-color:#ccd5df}
+.event-desk .bk [aria-pressed=true]:not(.primary) {color:#244810;background:#e7f5dc;border-color:#73a14d}.event-desk .bk .bk-dot {background:#508628}
+.event-desk .bk-status {border-radius:.3rem;color:#294a19;background:#ecf4e6;padding:.15rem .35rem}.event-desk .bk input,.event-desk .bk select,.event-desk .bk textarea {color:#172a41;background:#fff;border-color:#a9b4c0;color-scheme:light}
+.event-desk .bk details {background:#fff;border-color:#d2dae1}.event-desk .bk [role=alert] {color:#9f231f}.event-desk .bk a {color:#175795}
+.screen:has([data-booking-league])>.bk-shortcut {display:none}

@@ -1,8 +1,12 @@
+import { shuffledHouseOrder } from './house-order.js';
+
 // Mounted inside Field Manager so account requests use the active controller session.
-export function mountFieldPlaylists(root, request, escapeHtml) {
+export function mountFieldPlaylists(root, request, escapeHtml, ownedFields) {
   const path = '/api/game-time/player/field-playlists';
   let tracks = [], playlists = [], version = 0, selected = '', filter = '';
   let busy = false, closed = false, loaded = false, player = null, audioGeneration = 0;
+  let houseByField = {}, houseField = 'operator';
+  let venues = ownedFields || [];
   let sequence = [], clipEnd = Infinity;
   const h = value => escapeHtml(String(value));
   root.innerHTML = `
@@ -13,6 +17,9 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
       <section class="fm-panel fp-controls">
         <label>Playlist<select data-list aria-label="Playlist"></select></label>
         <form data-create><label>New playlist<input name="name" required placeholder="Playlist name"></label><button class="primary">Create playlist</button></form>
+        <label>House playlist for<select data-house-field></select></label>
+        <button type="button" class="secondary" data-house>Use as house playlist</button>
+        <button type="button" class="secondary fp-shuffle" data-shuffle aria-label="Shuffle play" aria-pressed="false">Shuffle play <span data-shuffle-state>Off</span></button>
         <div data-order></div>
       </section>
       <section class="fm-panel fp-preview" hidden><strong data-playing></strong><audio controls preload="metadata"></audio></section>
@@ -30,6 +37,16 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
     const current = list();
     find('[data-list]').innerHTML = playlists.length ? playlists.map(p => option(p.id, p.name)).join('') : option('', 'No playlists yet');
     find('[data-list]').value = selected;
+    find('[data-house-field]').innerHTML = option('operator','My controllers') + venues.map(f => option(f.id,f.name)).join('');
+    find('[data-house-field]').value = houseField;
+    const houseId = houseByField[houseField] || (houseField === 'operator' && playlists.find(p => p.trackIds.length)?.id);
+    const assigned = !!current && houseId === current.id;
+    find('[data-house]').disabled = !current || assigned;
+    find('[data-house]').textContent = assigned ? 'Current house playlist' : 'Use as house playlist';
+    const shuffle = find('[data-shuffle]');
+    shuffle.disabled = !current;
+    shuffle.setAttribute('aria-pressed', String(current?.shuffle === true));
+    find('[data-shuffle-state]').textContent = current?.shuffle ? 'On' : 'Off';
     const ids = current?.trackIds || [];
     find('[data-order]').innerHTML = current ? '<h2>' + h(current.name) + '</h2>' + (ids.length ?
       button('queue', '', 'Play playlist', !ids.some(byId)) + '<ol class="fp-order">' + ids.map((id, i) =>
@@ -49,12 +66,17 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
     busy = true;
     find('[data-retry]').hidden = true;
     try {
-      const data = await request(path + '?catalog=1');
+      const [data,hub] = await Promise.all([request(path + '?catalog=1'), venues.length ? null : request('/api/fields/hub').catch(() => null)]);
+      if (hub?.owned) venues = hub.owned;
+      houseByField = data.houseByField || {};
       if (closed) return;
       tracks = data.tracks;
       playlists = data.playlists;
       version = data.version;
-      if (!list()) selected = playlists[0]?.id || '';
+      if (!list()) {
+        const houseId = houseByField[houseField] || houseByField.operator;
+        selected = playlists.find(p => p.id === houseId)?.id || playlists.find(p => p.trackIds.length)?.id || playlists[0]?.id || '';
+      }
       find('[data-filter]').innerHTML = option('', 'All tracks') + option('$staff', 'Staff Picks') +
         [...new Set(tracks.map(t => t.genre))].sort().map(g => option(g, g)).join('');
       find('[data-filter]').value = filter;
@@ -134,6 +156,7 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
       stopAudio();
       find('.fp-preview').hidden = true;
     }
+    if (event.target.matches('[data-house-field]')) houseField = event.target.value;
     if (event.target.matches('[data-filter]')) filter = event.target.value;
     draw();
   };
@@ -146,14 +169,29 @@ export function mountFieldPlaylists(root, request, escapeHtml) {
     const entry = { id: crypto.randomUUID(), name, trackIds: [] };
     if (await save([...playlists, entry], entry.id)) input.value = '';
   };
-  root.onclick = event => {
+  root.onclick = async event => {
+    if (event.target.closest('[data-shuffle]')) {
+      const current = list();
+      if (!busy && current) await save(playlists.map(p => p === current ? { ...p, shuffle: !p.shuffle } : p));
+      return;
+    }
+    if (event.target.closest('[data-house]') && list() && !busy) {
+      busy = true;
+      try {
+        const result = await request(path,{method:'POST',body:JSON.stringify({action:'set-house',fieldId:houseField,playlistId:selected,version})});
+        if (!closed) { version = result.version; houseByField = result.houseByField; draw(); notice('House playlist saved.'); }
+      } catch (error) { if (!closed && error.status === 409) await load(); if (!closed) notice(error.message || 'Could not set the house playlist.'); }
+      finally { busy = false; }
+      return;
+    }
     if (event.target.closest('[data-retry]')) { if (!busy) void load(); return; }
     const action = event.target.closest('[data-op]');
     if (!action || busy) return;
     const { op, id } = action.dataset;
     const current = list();
     if (op === 'queue') {
-      sequence = (current?.trackIds || []).map(byId).filter(Boolean);
+      const ids = current?.trackIds || [];
+      sequence = (current?.shuffle ? shuffledHouseOrder(ids) : ids).map(byId).filter(Boolean);
       const first = sequence.shift();
       if (first) void play(first, 0);
     } else if (['full', '30', '60', '120'].includes(op)) {

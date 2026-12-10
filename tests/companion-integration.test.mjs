@@ -41,16 +41,42 @@ test("failed creation retries the original request and carries newer local score
   assert.deepEqual(harness.errors, []);
 });
 
+const houseMusic = () => response({
+  house: ["house"], tracks: [{ id: "house", playbackUrl: "house.mp3" }], victory: {}
+});
+
+function trackBreakPlayback(harness) {
+  const played = [];
+  harness.window.Audio = class {
+    canPlayType() { return "probably"; }
+    play() { played.push(this.src); return Promise.resolve(); }
+    pause() { played.push("paused:" + this.src); }
+    load() {}
+    hasAttribute(name) { return Boolean(this[name]); }
+    removeAttribute(name) { delete this[name]; }
+  };
+  return played;
+}
+
 test("lost save responses retry the same mutation before saving a newer score", async t => {
   const writes = []; let fail = true;
   const harness = await controllerHarness(request => {
+    if (request.path.endsWith("/break-music")) return houseMusic();
     if (request.path.endsWith("/controller/shared-test") && request.method === "PUT") {
       writes.push(request.body);
       if (fail) { fail = false; throw Error("Response lost after server save"); }
       return response({ revision: writes.length === 2 ? 2 : 3 });
     }
   }); t.after(harness.close);
+  const played = trackBreakPlayback(harness);
   const state = harness.local("shared-test"); state.event.source = "PBN";
+  state.remoteEvents = [{ ...state.event }];
+  state.controller.phase = "BREAK_RUNNING";
+  state.controller.breakMs = 120000;
+  harness.api.route("live-controller");
+  harness.window.document.body.click();
+  await settle();
+  assert.equal(played.filter(src => src === "house.mp3").length, 1);
   harness.api.logAction("SCORE_UPDATED");
   await harness.api.flushControllerSync();
   assert.equal(state.sync.pending, 1);
@@ -65,6 +91,56 @@ test("lost save responses retry the same mutation before saving a newer score", 
   assert.equal(writes[2].snapshot.controller.activeMatch.leftScore, 2);
   assert.equal(writes[2].revision, 2);
   assert.equal(state.sync.pending, 0);
+  assert.ok(!state.sync.conflict);
+  assert.equal(played.filter(src => src === "house.mp3").length, 1);
+  assert.ok(!played.includes("paused:house.mp3"));
+});
+
+test("reviewing a lost receipt preserves the break, its clock, and newer device edits", async t => {
+  let sent, rejectReceipt = true;
+  const harness = await controllerHarness(request => {
+    if (request.path.endsWith("/break-music")) return houseMusic();
+    if (!request.path.endsWith("/controller/shared-test")) return;
+    if (request.method === "GET") return response({ operatorId: "operator-a", mutationId: sent.mutationId, revision: 2, snapshot: sent.snapshot });
+    if (!request.body.verifyReceipt) {
+      sent = request.body;
+      return response(null, 409);
+    }
+    const { verifyReceipt, ...original } = request.body;
+    assert.deepEqual(original, sent);
+    return rejectReceipt ? response(null, 409) : response({ revision: 2 });
+  });
+  t.after(harness.close);
+  const played = trackBreakPlayback(harness);
+  const state = harness.local("shared-test");
+  state.event.source = "PBN";
+  state.remoteEvents = [{ ...state.event }];
+  state.controller.phase = "BREAK_RUNNING";
+  const anchor = { kind: "break", startedAt: Date.now(), startingMs: 120000 };
+  state.controller.activeAnchor = anchor;
+  harness.api.route("live-controller");
+  harness.api.logAction("SCORE_UPDATED");
+  await harness.api.flushControllerSync();
+  assert.equal(state.sync.conflict, true);
+  const doc = harness.window.document;
+  const review = async () => { doc.querySelector('[data-action="review-sync"]').click(); await settle(); };
+  await review();
+  assert.equal(doc.querySelector("dialog").open, true);
+  assert.equal(state.sync.conflict, true);
+  assert.ok(!played.includes("house.mp3"));
+  doc.querySelector("dialog").close();
+  rejectReceipt = false;
+  state.controller.activeMatch.leftScore = 3;
+  state.sync.localVersion++;
+  await review();
+  assert.equal(doc.querySelector("dialog").open, false);
+  assert.equal(state.sync.conflict, false);
+  assert.equal(state.sync.inFlight, undefined);
+  assert.equal(state.sync.revision, 2);
+  assert.equal(state.sync.pending, 1);
+  assert.equal(state.controller.activeMatch.leftScore, 3);
+  assert.deepEqual(state.controller.activeAnchor, anchor);
+  assert.ok(played.includes("house.mp3"));
 });
 
 test("a competing shared score requires review and keeps the device score", async t => {

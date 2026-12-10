@@ -1,3 +1,4 @@
+import {createBreakMusic} from './break-music.js';
 import { registrationFields, readRegistrationFields, defaultRegistrationProfile, newRegistrationDivision } from './tournament-registration.js';
 import {mountNdaGate} from "./nda-ui.js";
 import {showAccessLoading} from "./access-loading.js";
@@ -261,14 +262,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   let audioContext = null;
   let cueSequence = 0;
   let cueCompletionTimer = null;
-  let lastAudioErrorAt = 0;
+  let lastAudioError = null;
   const controllerAudio = createControllerAudio({
+      getContext: ensureAudio,
     native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
-    onError: () => {
-      if (Date.now() - lastAudioErrorAt < 3e3) return;
-      lastAudioErrorAt = Date.now();
-      toast("Could not play the announcement. Try Test announcements in Settings.");
-    }
+    onError: reportAudioError
   });
   let authView = "sign-in";
   let loginNotice = "";
@@ -916,6 +914,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       fullVenue = false;
     }
     if (!playerController && !pendingEventId && new URLSearchParams(location.search).get('view') === 'field-playlists') state.route = 'field-playlists';
+    if (!playerController && !pendingEventId && new URLSearchParams(location.search).get('view') === 'field-bookings') state.route = 'field-bookings';
     if (resumeStaffInvite()) await staffInviteOpening;
     else await resumeEventHandoff();
     if (generation !== accountGeneration) return false;
@@ -1029,12 +1028,93 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function getEventLog(eventId = state.activeEventId || state.event?.id) {
     return getLog().filter((entry) => entry.eventId === eventId);
   }
-  function toast(message) {
+  const appleFocusDevice = Capacitor.getPlatform() === "ios" ||
+    /iPad|iPhone|iPod/.test(navigator.userAgent) ||
+    (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const supportsMatchFocus = appleFocusDevice || Capacitor.getPlatform() === "android" || /Android|Mobi/i.test(navigator.userAgent);
+  const focusShortcutKey = "pbn.controller.match-focus-shortcut.v1";
+  let focusShortcutSaved = false;
+  try { focusShortcutSaved = localStorage.getItem(focusShortcutKey) === "1"; } catch {}
+
+  function focusButton(beforeMatch = false) {
+    if (!supportsMatchFocus) return "";
+    if (beforeMatch && appleFocusDevice && focusShortcutSaved) {
+      return '<button type="button" class="secondary wide" data-action="run-match-focus">Turn on Do Not Disturb</button>';
+    }
+    const label = beforeMatch ? "Show me how" : "Set up Do Not Disturb";
+    return `<button type="button" class="secondary wide" data-action="match-focus-setup">${label}</button>`;
+  }
+  function showMatchFocusSetup() {
+    if (!supportsMatchFocus) return;
+    if (!appleFocusDevice) {
+      modalBody.innerHTML = `<h2>Do Not Disturb</h2>
+        <p>Open Quick Settings and turn on <strong>Do Not Disturb</strong>. On some devices it’s under <strong>Modes</strong>.</p>
+        <p>In device Settings, search for Do Not Disturb. Review allowed callers, messages and apps, and keep media sounds enabled for the field PA.</p>
+        <div class="button-row"><button type="submit" value="done" class="primary wide" formnovalidate>Done</button></div>`;
+      if (!modal.open) modal.showModal();
+      return;
+    }
+    modalBody.innerHTML = `<h2>Do Not Disturb</h2>
+      <p>Before the match, open Control Center, touch and hold <strong>Focus</strong>, then tap <strong>Do Not Disturb</strong>.</p>
+      <p class="muted">In Settings → Focus → Do Not Disturb, choose which people and apps can reach you. Turn off Allow Repeated Calls to silence repeat callers during play.</p>
+      <details${focusShortcutSaved ? " open" : ""}><summary>One-tap setup for match day</summary>
+        <p>In Shortcuts, add the <strong>Set Focus</strong> action. Set Do Not Disturb to <strong>On</strong> until turned off, then name the shortcut <strong>PBN Match Focus</strong>.</p>
+        <button type="button" class="secondary wide" data-action="create-match-focus">Create in Shortcuts</button>
+        <p><label><input type="checkbox" data-focus-installed${focusShortcutSaved ? " checked" : ""}> I’ve saved PBN Match Focus on this device</label></p>
+        <button type="button" class="secondary wide" data-action="run-match-focus"${focusShortcutSaved ? "" : " hidden"}>Turn on Do Not Disturb</button>
+      </details>
+      <div class="button-row"><button type="submit" value="done" class="primary wide" formnovalidate>Done</button></div>`;
+    modalBody.querySelector("[data-focus-installed]").addEventListener("change", event => {
+      focusShortcutSaved = event.target.checked;
+      try { localStorage.setItem(focusShortcutKey, focusShortcutSaved ? "1" : "0"); } catch {}
+      modalBody.querySelector('[data-action="run-match-focus"]').hidden = !focusShortcutSaved;
+      const entry = app.querySelector("[data-focus-action]");
+      if (entry) entry.innerHTML = focusButton(true);
+    });
+    if (!modal.open) modal.showModal();
+  }
+  function openMatchFocusShortcut(create) {
+    if (!appleFocusDevice || (!create && !focusShortcutSaved)) return;
+    // Only launch on the operator's tap. Focus state is managed by the OS.
+    const url = create ? "shortcuts://create-shortcut" : "shortcuts://run-shortcut?name=PBN%20Match%20Focus";
+    if (window.top !== window) window.open(url, "_blank", "noopener");
+    else window.location.assign(url);
+  }
+  function audioAlertText() {
+    try {
+      const last = JSON.parse(sessionStorage.getItem(logStorageKey() + ":pa-alert"));
+      if (typeof last?.message === "string" && Number.isFinite(last.at)) {
+        const time = new Date(last.at).toLocaleTimeString([], {hour:"numeric", minute:"2-digit"});
+        return `Last PA alert at ${time} · ${last.message}`;
+      }
+    } catch {}
+    return "";
+  }
+  function audioAlertMarkup() {
+    return '<p class="muted" data-pa-alert aria-live="polite">' + escapeHtml(audioAlertText()) + '</p>';
+  }
+  function reportAudioError(error, label) {
+    const code = error?.code || error?.error || error?.name;
+    let reason = "playback failed";
+    if (["not-allowed", "NotAllowedError"].includes(code)) reason = "the device blocked playback";
+    else if (code === "PLAYBACK_TIMEOUT") reason = "playback timed out";
+    else if (["UNAVAILABLE", "voice-unavailable", "language-unavailable", "synthesis-unavailable"].includes(code)) reason = "the device voice was unavailable";
+    else if (["AUDIO_SESSION_ERROR", "audio-busy", "audio-hardware"].includes(code)) reason = "the audio output was unavailable";
+    const message = `${label} — ${reason}.`;
+    const at = Date.now();
+    try { sessionStorage.setItem(logStorageKey() + ":pa-alert", JSON.stringify({at, message})); } catch {}
+    const detail = document.querySelector("[data-pa-alert]");
+    if (detail) detail.textContent = audioAlertText();
+    if (lastAudioError?.message === message && at - lastAudioError.at < 3000) return;
+    lastAudioError = {message, at};
+    toast(message, 5000);
+  }
+  function toast(message, duration = 2200) {
     const el = $("#toast");
     el.textContent = message;
     el.classList.add("show");
     clearTimeout(toast.timer);
-    toast.timer = setTimeout(() => el.classList.remove("show"), 2200);
+    toast.timer = setTimeout(() => el.classList.remove("show"), duration);
   }
   function formatMs(ms) {
     const total = Math.max(0, Math.ceil(ms / 1e3));
@@ -1053,7 +1133,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if(playerController && ['field-hub','all-events','event-library','role-choice','leagues','league-home','staff','join-staff'].includes(name))name='match-control';
     if(name!=="all-events")venueEventNode=null;
     if (name !== "training-controller") controllerTraining.stop();
-    if (state.event?.visibility === "DELETED" && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
+    if (state.event?.visibility === "DELETED" && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "login", "join-staff"].includes(name)) {
       toast("Restore this listing from Deleted listings before opening its event tools.");
       name = "command-home";
     }
@@ -1089,6 +1169,34 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   let unmountFieldPlaylists;
   let playlistOwner;
+  let bookingsOwner = '', bookingScope = null;
+  async function renderBookings() {
+    if (playerController || state.authMode !== 'member' || !ndaApproved) return route('settings');
+    const owner = state.ownerUserId + ':' + accountGeneration;
+    if (bookingsOwner === owner && app.querySelector('[data-booking-desk]')) return;
+    page('<div class="bk" data-booking-desk><p role="status">Loading bookings…</p></div>', 'command-home', 'command-screen field-manager-screen');
+    const host = app.querySelector('[data-booking-desk]');
+    if (!host) return;
+    bookingsOwner = owner;
+    const preferred = bookingScope || {type:state.startRole === 'league' ? 'LEAGUE' : 'FIELD',id:fieldManager.snapshot().selected};
+    bookingScope = null;
+    try {
+      const { mountFieldBookings } = await import('./field-bookings.js');
+      if (!host.isConnected || bookingsOwner !== owner) return;
+      await mountFieldBookings(host,requestFieldData,preferred,() => deskScheduleItems(state).map(({event}) => ({...event, day:deskDate(event)?.raw,time:event.startTime || ''})), async agreement => {
+        await refreshRemoteEvents();
+        if (!host.isConnected) return;
+        const selected = state.remoteEvents.find(event => event.id === agreement.eventId);
+        if (!selected) throw Error('Tournament setup is unavailable. Refresh and try again.');
+        await activateRemoteEvent(selected, {openControl:false, leagueTask:'setup', hostAgreement:agreement});
+      });
+    } catch {
+      if (host.isConnected) {
+        bookingsOwner = '';
+        host.innerHTML = '<p role="alert">Could not open bookings.</p><button type="button" data-route="field-bookings">Try again</button>';
+      }
+    }
+  }
   async function renderFieldPlaylists() {
     if (playerController || state.authMode !== 'member' || !ndaApproved) return route('settings');
     const owner = state.ownerUserId + ':' + accountGeneration;
@@ -1099,7 +1207,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     playlistOwner = owner;
     try {
       const { mountFieldPlaylists } = await import('./field-playlists.js');
-      if (host.isConnected && playlistOwner === owner) unmountFieldPlaylists = mountFieldPlaylists(host, requestFieldData, escapeHtml);
+      if (host.isConnected && playlistOwner === owner) unmountFieldPlaylists = mountFieldPlaylists(host, requestFieldData, escapeHtml, fieldManager.snapshot().hub?.owned);
     } catch {
       if (host.isConnected) {
         playlistOwner = null;
@@ -1107,6 +1215,28 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       }
     }
   }
+  const breakMusic = createBreakMusic({
+    getContext: ensureAudio,
+    load: (event, field) => requestFieldData('/api/game-time/player/break-music?' + new URLSearchParams({event, field})),
+    loadHls: async () => {
+      const url = new URL('/game-time/field-playlists/player.mjs', window.location.href);
+      return (await import(url.href)).default;
+    }
+  });
+  function syncBreakMusic() {
+    if (state.route !== 'live-controller' || !venueOperator()) { breakMusic.clear(); return; }
+    const c = state.controller;
+    const field = state.event.fieldId || state.event.matchTerms?.fieldId || '';
+    breakMusic.sync(state.activeEventId, field, state.event.source === 'local', c.phase,
+      c.activeAnchor?.kind === 'break' ? anchoredRemaining(c.activeAnchor) : c.breakMs);
+  }
+  document.addEventListener('click', () => {
+    if (state.route === 'live-controller' && venueOperator()) {
+      breakMusic.unlock();
+      if (!window.Capacitor?.isNativePlatform?.()) void unlockCueAudio();
+    }
+  }, true);
+  window.addEventListener('pagehide', () => breakMusic.clear());
   let unmountVenueAudio;
   function venueOperator() {
     if (!state.authenticated || !ndaApproved || state.authMode !== "member" ||
@@ -1119,6 +1249,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     return state.event.source === "local" || state.remoteEvents.some(event => event.id === state.activeEventId);
   }
   function page(content, active, className = "") {
+    if (state.route !== 'live-controller' || !venueOperator()) breakMusic.clear();
     unmountFieldPlaylists?.();
     unmountFieldPlaylists = null;
     playlistOwner = null;
@@ -1142,17 +1273,27 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const pageDocument = app.ownerDocument;
     pageDocument.body?.classList.toggle("event-desk", desk);
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
-    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
+    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
+    if (desk && state.event?.hostAgreementId && ['fields','teams','schedule-builder','publishing','event-dashboard'].includes(state.route)) {
+      const league = state.event.registrationProfile?.leagueId;
+      const slot = app.querySelector('.desk-event-nav');
+      if (league && slot) slot.insertAdjacentHTML('afterend','<div class="ha-setup-host"><span><strong>'+escapeHtml(state.event.venue)+'</strong> · '+escapeHtml(state.event.hostArea || 'Whole venue')+' · '+escapeHtml(state.event.startDate)+'</span><button type="button" data-route="field-bookings" data-booking-league="'+escapeHtml(league)+'" data-booking-agreement="'+escapeHtml(state.event.hostAgreementId)+'">Host agreement</button></div>');
+    }
+    if (desk && state.authMode === 'member' && ['command-home','field-hub','event-library'].includes(state.route)) {
+      const screen = app.querySelector('.screen');
+      screen?.insertAdjacentHTML('afterbegin','<button type="button" class="bk-shortcut" data-route="field-bookings">Calendar &amp; bookings</button>');
+    }
     if (venueOperator()) {
       const settingsOnly = state.route === "settings";
-      const target = settingsOnly ? app.querySelector(".screen .card") : app.querySelector(".arena-header");
+      const target = settingsOnly ? app.querySelector(".screen .card") : app.querySelector("[data-prematch-focus]") || app.querySelector(".arena-header");
       if (target) {
         const host = document.createElement("div");
         target.after(host);
         unmountVenueAudio = mountVenueAudio(host, {
           authorized: venueOperator, settingsOnly,
           native: Capacitor.getPlatform() === "ios" ? PBNControllerAudio : null,
+          onMusic: value => breakMusic.level(value),
           testBuzzer: () => controllerAudio.testBuzzer()
         });
       }
@@ -1168,6 +1309,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     "scrimmage-library": renderCommandHome,
     "field-hub": renderFieldHub,
     "field-playlists": renderFieldPlaylists,
+    "field-bookings": renderBookings,
     "match-control": renderMatchControl,
     "learning-center": () => page(learning.hub(), "settings", "command-screen field-manager-screen"),
     "training-controller": renderControllerTraining,
@@ -1604,9 +1746,43 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   async function reviewSyncConflict() {
     const eventId = state.activeEventId, generation = accountGeneration;
+    if (state.route === "live-controller" && state.sync.conflict) breakMusic.unlock();
     try {
-      const session = await readSecureSession(), saved = await authRequest("/api/game-time/player/controller/" + encodeURIComponent(eventId), {}, session?.token);
+      const path = "/api/game-time/player/controller/" + encodeURIComponent(eventId);
+      const session = await readSecureSession();
+      let saved = await authRequest(path, {}, session?.token);
       if (generation !== accountGeneration || state.activeEventId !== eventId) return;
+      const batch = state.sync.inFlight;
+      if (state.sync.conflict && batch && !state.event.coinChallenge && !saved?.coinResult &&
+          saved?.operatorId === state.ownerUserId && saved.mutationId === batch.mutationId &&
+          saved.revision === batch.revision + 1) {
+        const { localVersion, ...command } = batch;
+        let receipt;
+        try {
+          receipt = await authRequest(path, {
+            method: "PUT", body: JSON.stringify({ ...command, verifyReceipt: true })
+          }, session?.token);
+        } catch (error) {
+          if (error.status !== 409) throw error;
+          saved = await authRequest(path, {}, session?.token);
+        }
+        if (generation !== accountGeneration || state.activeEventId !== eventId ||
+            !state.sync.conflict || state.sync.inFlight?.mutationId !== batch.mutationId) return;
+        if (receipt && receipt.revision === batch.revision + 1) {
+          state.sync.revision = receipt.revision;
+          state.sync.lastSync = now();
+          state.sync.pending = (state.sync.localVersion || 0) === localVersion ? 0 : 1;
+          state.sync.conflict = false;
+          state.sync.error = null;
+          delete state.sync.inFlight;
+          remoteRevisions.set(eventId, receipt.revision);
+          save();
+          render();
+          if (state.sync.pending) queueControllerSync();
+          toast("Score is synced.");
+          return;
+        }
+      }
       captureActiveEventWorkspace();
       conflictPreview = { eventId, generation, saved, local: clone(state.eventWorkspaces[eventId]) };
       const score = (controller) => {
@@ -1932,6 +2108,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   }
   let pointSelection = null;
   function renderController() {
+    syncBreakMusic();
     if(!controllerMatchesProduct(state.event))return renderMatchControl();
     if (!state.controller?.activeMatch) {
       page(topbar("Live Controller", "event-dashboard") + '<section class="card empty"><h2>No match is ready</h2><p>This event has no scheduled teams yet. Add teams and build its schedule before opening the controller.</p></section>', "event-dashboard");
@@ -1999,6 +2176,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       scoreEnabled,
       typeEnabled: !locked && pending && !c.pointDraftError,
       startBreakEnabled: !locked && c.phase === "READY",
+      preMatchFocus: !locked && c.phase === "READY" ? focusButton(true) : "",
       startBreakLabel: "Start",
       undoEnabled: !locked && c.undoStack.length > 0,
       breakEditable: !locked && !(state.event?.coinChallenge && c.phase === "MATCH_COMPLETE"),
@@ -2257,8 +2435,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       '<button type="button" class="secondary wide" data-action="venue-claim-another">Manage another field</button></details></section>';
   }
   function renderSettings() {
-    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2><button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>'+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
-    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button><p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
+    if(playerController)return page(topbar('Controller settings','match-control')+'<section class="card"><h2>Audio</h2>' + focusButton() + '<button type="button" class="secondary wide" data-action="test-announcements">Test announcements</button>' + audioAlertMarkup()+selectField('countdownCue','Countdown sound',[["field-reference-beep","Field controller reference"],["scoreboard-beep","Electronic scoreboard"],["referee-timer-beep","Referee timer"],["tournament-beep","Tournament start system"]],state.audio?.countdownCue)+'</section>',"settings");
+    page(`${topbar("Settings", "command-home")}${venueSettings()}<section class="card"><span class="eyebrow">LEARN FIELD MANAGER</span><h2>Help & walkthroughs</h2><p>Optional setup guides for players, venue owners and league owners. Try the ready-to-play test scrimmage to learn Match Control.</p><button type="button" class="primary wide" data-learning-action="hub">OPEN WALKTHROUGHS</button><button type="button" class="secondary wide" data-learning-action="training">TRY TEST SCRIMMAGE</button></section><section class="card"><span class="eyebrow">ACCOUNT</span><h2>${escapeHtml(state.authMode === "member" ? state.member?.screenName || state.member?.email || "PBN Member" : "Offline practice")}</h2><p class="muted">${escapeHtml(state.member?.email || "Practice clock and scores stay on this device.")}</p>${state.authMode === "member" ? '<div class="button-row"><button class="secondary" data-action="sign-out">SIGN OUT</button><button class="danger" data-action="delete-account">DELETE ACCOUNT</button></div>' : ""}</section><section class="card"><span class="eyebrow">AUDIO</span>${focusButton()}${!playerController && state.authMode === "member" ? '<button type="button" class="secondary" data-route="field-playlists">Field playlists</button>' : ""}<button type="button" class="secondary wide" data-action="test-announcements">TEST ANNOUNCEMENTS</button>${audioAlertMarkup()}<p class="muted">Base, Point Approved, Point Reversed, No Points, Game Started, Game Stopped and Towel with beeper.</p>${selectField("countdownCue", "Countdown sound", [["field-reference-beep", "Field controller reference"], ["scoreboard-beep", "Sharp electronic scoreboard"], ["referee-timer-beep", "Clean referee timer"], ["tournament-beep", "Loud tournament start system"]], state.audio?.countdownCue)}</section><section class="card"><h2>GameTime connection</h2><p>Your PBN account connects automatically. Shared event scores are kept on this device until GameTime confirms each save.</p><button class="primary wide" data-action="retry-sync">CHECK CONNECTION</button><button class="secondary wide" data-action="export-log">EXPORT EVENT LOG</button></section>`, "settings");
   }
   function startFrame() {
     stopFrame();
@@ -2279,7 +2457,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function anchoredRemaining(anchor) {
     return Math.max(0, anchor.startingMs - (Date.now() - anchor.startedAt));
   }
+  let lastMusicTick = 0;
   function updateClocks() {
+    if (Date.now() - lastMusicTick >= 200) { lastMusicTick = Date.now(); syncBreakMusic(); }
     if(state.event?.privateShowcase&&state.event?.showcaseMode==='GAMETIME')return;
     const c = state.controller;
     if (!c.activeAnchor) return;
@@ -2374,8 +2554,14 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     try {
       const Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) return null;
-      if (!audioContext) audioContext = new Ctx();
-      if (audioContext.state === "suspended") audioContext.resume();
+      if (!audioContext) {
+        // Field audio must use the media output even when the iPhone ringer is muted.
+        if (!window.Capacitor?.isNativePlatform?.() && navigator.audioSession?.type === "auto") {
+          try { navigator.audioSession.type = "playback"; } catch {}
+        }
+        audioContext = new Ctx();
+      }
+      if (["suspended", "interrupted"].includes(audioContext.state)) void audioContext.resume().catch(() => {});
       return audioContext;
     } catch {
       return null;
@@ -2421,7 +2607,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   }
   function speak(text, options) {
-    void controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved", "towel", "team timeout"].includes(String(text).trim().toLowerCase()) ? 3 : 0 });
+    breakMusic.during(controllerAudio.say(text, { ...options, beeps: ["base", "game stopped", "point approved", "towel", "team timeout"].includes(String(text).trim().toLowerCase()) ? 3 : 0 }));
   }
   function testAnnouncements() {
     stopControllerAudio();
@@ -2783,6 +2969,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (shouldRender) renderController();
       return;
     }
+    breakMusic.award(confirmation, c.activeMatch);
     const pointAwarded = confirmation?.kind === "approve" || confirmation?.kind === "reverse";
     c.activeMatch.gameMs = c.gameMs;
     if (pointAwarded) {
@@ -2824,6 +3011,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const undoStack = state.controller.undoStack;
     const snapshot = undoStack.pop();
     if (!snapshot) return toast("Nothing to undo.");
+    if (snapshot.pointHistory?.length !== state.controller.pointHistory?.length) breakMusic.undo();
     state.controller = normalizeControllerState({ ...clone(snapshot), undoStack });
     state.standings = eventStandings(state.teams, state.controller);
     const c = state.controller;
@@ -3097,7 +3285,21 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     route("live-controller");
     if (venue && state.authMode === "member" && modalBody.dataset.practiceOnly !== "true") void publishCurrentEvent();
   }
-  function runEvent() {
+  function paidLeagueDraw() {
+      const p=state.event?.registrationProfile;
+      return !playerController && state.event?.source==='PBN' && !state.event.privateShowcase &&
+        p?.competitionType==='RANKED' && p.divisions?.some(d=>[d.earlyPriceCents,d.regularPriceCents,d.latePriceCents].some(n=>n>0));
+    }
+    function reviewRegisteredDraw() {
+      const ev=state.event;
+      if(!window.openTournamentPaymentReview)return toast('Open Manage registrations to review entry payments.');
+      window.openTournamentPaymentReview(ev,null,(path,body)=>requestFieldData(path,{method:'POST',body:JSON.stringify(body)}),async()=>{
+        if(state.activeEventId!==ev.id)return;
+        await activateRemoteEvent(state.remoteEvents.find(e=>e.id===ev.id)||ev,{openControl:false});
+      });
+    }
+    function runEvent() {
+      if(paidLeagueDraw() && !state.session?.active && !state.scheduleDraft?.published)return reviewRegisteredDraw();
     if(!controllerMatchesProduct(state.event))return toast("Open this event in its controller workspace.");
     const eventId = state.activeEventId || state.event?.id;
     if (!eventId || eventId !== state.event?.id) return toast("This event could not be identified. Reopen it from My PBN events.");
@@ -3313,7 +3515,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     controller.undoStack = [];
     return controller;
   }
-  async function activateRemoteEvent(selected, { openControl = playerController, leagueTask = "" } = {}) {
+  async function activateRemoteEvent(selected, { openControl = playerController, leagueTask = "", hostAgreement = selected.hostAgreement } = {}) {
     if(!controllerMatchesProduct(selected))return toast(playerController?'Open this organizer event in PBN Field Manager.':'Open this match in the Game Time Match Controller.');
     if (coinConfirming) return toast("Wait for the current result to finish saving, then try again.");
     const previousEventId = state.activeEventId;
@@ -3356,7 +3558,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const { name, startDate, endDate, startTime, venue, format: format2, pointLimit, matchTerms } = settings;
       Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format: format2, pointLimit, ...matchTerms ? { matchTerms } : {}, date: remoteEventDateLabel(settings) });
     }
-    const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
+    if (hostAgreement) {
+        const dates = {name:hostAgreement.title, venue:hostAgreement.fieldName, fieldId:hostAgreement.fieldId, startDate:hostAgreement.date, endDate:hostAgreement.endDate || hostAgreement.date, startTime:hostAgreement.start || selected.startTime};
+        Object.assign(eventRecord, dates, {date:remoteEventDateLabel(dates),hostAgreementId:hostAgreement.id,hostArea:hostAgreement.area});
+        if (eventRecord.controllerSettings) Object.assign(eventRecord.controllerSettings, dates);
+      }
+      const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
     const schedule = scheduleSource.map((match) => ({ ...match, left: String(match.left).replace(/[<>"`]/g, ""), right: String(match.right).replace(/[<>"`]/g, ""), eventId }));
     state.activeEventId = eventId;
     coinConfirming = false;
@@ -3394,6 +3601,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const status=guideNode.guideStatus();
       if(!status.hasLeague)return openVenueStep("league");
     }
+    if (button.dataset.route === 'field-bookings') {
+      const league = button.dataset.bookingLeague;
+      bookingScope = league ? {type:'LEAGUE',id:league,draft:button.dataset.bookingDraft || '',agreement:button.dataset.bookingAgreement || ''} : ['field-hub','event-library'].includes(state.route) ? {type:state.route==='field-hub'?'FIELD':'LEAGUE',id:state.route==='field-hub'?fieldManager.snapshot().selected:''} : null;
+    }
     if (button.dataset.route) return route(button.dataset.route);
     if (button.dataset.clockSeconds) {
       setBreakClock(Number(button.dataset.clockSeconds) * 1e3);
@@ -3401,6 +3612,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     if(button.dataset.playerPath){navigateToGameTime(button.dataset.playerPath);return;}
     const action = button.dataset.action;
+    if (action === "match-focus-setup") return showMatchFocusSetup();
+    if (action === "create-match-focus" || action === "run-match-focus") return openMatchFocusShortcut(action === "create-match-focus");
     if(action==="venue-guide"){
       if(state.route==="settings")route("field-hub");
       return openVenueStep("profile");
@@ -3540,6 +3753,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       save();
       renderScheduleBuilder();
     } else if (action === "publish-schedule") {
+        if(paidLeagueDraw())return reviewRegisteredDraw();
       state.scheduleDraft.published = true;
       state.event.status = "Published";
       logAction("SCHEDULE_PUBLISHED", { version: state.scheduleDraft.version });

@@ -40,6 +40,7 @@ export function mountVenueAudio(host, { native = null, authorized, testBuzzer, s
   const status = message => { if (!disposed) $('[role=status]').textContent = message; };
   const paint = active => {
     activeHold = active ? press?.id || "" : "";
+    onMusic(prefs.music * (activeHold ? prefs.duck : 1));
     for (const button of talks) {
       button.setAttribute("aria-pressed", String(Boolean(activeHold)));
       if (!activeHold) button.querySelector("meter").value = 0;
@@ -134,7 +135,7 @@ export function mountVenueAudio(host, { native = null, authorized, testBuzzer, s
   };
   function sendSettings() {
     if (supported) void native.venueSettings({...prefs,scope}).catch(e=>status(e.message));
-    onMusic(prefs.music);
+    onMusic(prefs.music * (activeHold ? prefs.duck : 1));
   }
   dom.addEventListener("input",e=>{
     if (!allowed() || e.target.tagName !== "INPUT") return;
@@ -173,7 +174,7 @@ export function mountVenueAudio(host, { native = null, authorized, testBuzzer, s
       if (!disposed) setState(await native.venueStatus());
     } catch { if(!disposed)compatibility(); }
   })();
-  onMusic(prefs.music);
+  onMusic(prefs.music * (activeHold ? prefs.duck : 1));
   return () => {
     finish();
     disposed=true;
