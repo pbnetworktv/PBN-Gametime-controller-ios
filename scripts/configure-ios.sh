@@ -43,9 +43,7 @@ fi
 # the initial TestFlight target avoids requiring separate iPad screenshots.
 perl -0pi -e 's/TARGETED_DEVICE_FAMILY = "1,2";/TARGETED_DEVICE_FAMILY = 1;/g' "$PROJECT_PATH"
 
-if [[ -f "resources/AppIcon-1024.png" ]]; then
-  cp "resources/AppIcon-1024.png" "$ICON_PATH"
-fi
+cp "resources/AppIcon-1024.png" "$ICON_PATH"
 
 echo "Configured iOS metadata and PBN app icon."
 
