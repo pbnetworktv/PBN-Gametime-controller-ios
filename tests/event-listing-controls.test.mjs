@@ -30,7 +30,7 @@ const mutations = h => h.requests.filter(request => request.path.endsWith("/list
 
 test("Controller owners can unlist, republish, confirm deletion and restore from the home dashboard", async t => {
   const server = listingServer(), h = await controllerHarness(server.handler); t.after(h.close);
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   const document = h.window.document;
   assert.equal(document.querySelectorAll(".listing-controls").length, 1);
   assert.equal(document.querySelector(".listing-controls").getAttribute("aria-label"), "Listing controls for Owner <Cup>");
@@ -61,7 +61,7 @@ test("Controller owners can unlist, republish, confirm deletion and restore from
 test("listing changes submit once and a stale response keeps the event and allows retry", async t => {
   const hold = deferred(), server = listingServer({ fail: true, hold });
   const h = await controllerHarness(server.handler); t.after(h.close);
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   button(h, "UNLIST").click(); await settle();
   button(h, "UNLIST").click(); await settle();
   assert.equal(mutations(h).length, 1);
@@ -96,7 +96,7 @@ test("deleting the current paused tournament parks it while preserving the saved
 test("an old account's pending listing request cannot change the next account", async t => {
   const hold = deferred(), server = listingServer({ hold });
   const h = await controllerHarness(server.handler); t.after(h.close);
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   button(h, "UNLIST").click(); await settle();
   h.api.selectMemberWorkspace({ id: "other-user" });
   hold.resolve(); await settle();
@@ -110,7 +110,7 @@ test("refreshing a listing deleted on another device clears its current-match sh
   Object.assign(state.event, { source: "PBN", visibility: "PUBLIC" });
   state.controller.activeMatch.leftScore = 3;
   server.visibility = "DELETED";
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   assert.equal(state.session.active, false);
   assert.equal(state.event.visibility, "DELETED");
   assert.equal(h.window.document.querySelector(".active-session"), null);

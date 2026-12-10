@@ -262,9 +262,13 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
       if (!root.isConnected) return;
       scopes=[...hub.fields.map(f=>({...f,type:'FIELD'})),...hub.leagues.map(l=>({...l,type:'LEAGUE'}))];
       current=scopes.find(s=>s.id===preferences.id && s.type===preferences.type) || scopes.find(s=>s.type===preferences.type) || scopes[0];
+      if (preferences.strict && (current?.id!==preferences.id || current?.type!==preferences.type)) {
+        root.innerHTML=hint('Your workspace access changed.')+'<button data-route="command-home">Return Home</button>';return;
+      }
       if (!current) { root.innerHTML='<h1>Bookings</h1>'+hint('Choose a verified venue or create your league to start taking bookings.')+'<button type="button" data-route="field-hub">Venues</button> <button type="button" data-route="event-library">Leagues</button>';return; }
       await reload();
       if(preferences.agreement && root.isConnected)await openAgreement(preferences.agreement);
+      else if(preferences.newRequest && root.isConnected && current.type==="LEAGUE")await requestForm();
       else if(preferences.draft && root.isConnected && current.type==='LEAGUE')await requestForm(preferences.draft);
     } catch(e) {
       if (root.isConnected) root.innerHTML=hint(e.message || 'Could not load workspaces.','alert')+button('refresh','Try again');

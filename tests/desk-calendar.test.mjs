@@ -38,7 +38,7 @@ test("dashboard calendar changes days, months, and list views without changing a
   const pending = { id: "pending", name: "Awaiting coaches", kind: "SCRIMMAGE", startsAt: "2030-12-05T15:00:00Z", statusLabel: "Waiting for coach confirmation", gameTimePath: "/scrimmages?event=pending", eventCode: "PRIVATE-CODE" };
   const h = await controllerHarness(request => request.path.endsWith("/controller-events") ? response(events) : request.path.endsWith("/controller-setups") ? response({ items: [pending] }) : undefined); t.after(h.close);
   const state = h.local(), before = JSON.stringify(state.controller);
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   const doc = h.window.document;
   const agendaIds = () => [...doc.querySelectorAll("[data-calendar-event]")].map(item => item.dataset.calendarEvent);
   assert.deepEqual(agendaIds(), ["weekend", "pending"]);

@@ -36,3 +36,30 @@
 .screen:not(.arena-screen) button:focus-visible{outline:2px solid #d8a2ff;outline-offset:3px}
 @media(min-width:720px){.event-command-screen{max-width:900px}.event-command-hero{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:28px;padding:28px}.event-next-action{border-top:0;border-left:1px solid #ffffff1c;padding:0 0 0 28px}}
 @media(max-width:370px){.screen:not(.arena-screen) .topbar{flex-wrap:wrap}.screen:not(.arena-screen) .topbar h1{flex-basis:calc(100% - 60px)}.event-tools>div{grid-template-columns:1fr}}
+
+/* The first screen keeps the selected organizer and its next decision together. */
+.fm-focus-home{box-sizing:border-box;width:100%;max-width:720px;margin:0 auto;padding:12px 2px 40px;color:#101b33}
+.fm-focus-home *{box-sizing:border-box}
+.fm-managing{display:grid;justify-items:start;gap:2px;margin:0 6px}
+.fm-managing small,.fm-home-next small,.fm-home-when small{display:block;color:#455069}
+.fm-managing select{max-width:100%;border:0;background:transparent;color:inherit;padding:4px 22px 4px 0;font:inherit;font-weight:750}
+.fm-focus-home h1{font-size:clamp(32px,6vw,42px);letter-spacing:-.045em;line-height:1.08;margin:15px 6px 18px}
+.fm-home-card,.fm-home-next{padding:20px;border:1px solid #cfd6df;border-radius:12px;background:#fff}
+.fm-home-kind{display:flex;align-items:center;gap:9px;font-size:14px;font-weight:750}
+.fm-home-kind:before{content:'';width:11px;height:11px;flex:none;border-radius:50%;background:#aaf122}
+.fm-home-card h2{margin:16px 0 4px;font-size:clamp(23px,4.6vw,31px);letter-spacing:-.035em;line-height:1.12}
+.fm-home-card p{margin:0;color:#414c60;font-size:18px}
+.fm-home-when,.fm-home-next{display:flex;align-items:center;gap:16px}
+.fm-home-when{margin:20px 4px 0}
+.fm-home-when svg{width:38px;height:38px}
+.fm-home-when div,.fm-home-next>div+div{padding-left:14px;border-left:1px solid #dce1e9}
+.fm-focus-home button.fm-home-action{position:relative;display:block;width:100%;min-height:48px;background:#c1fa20;color:#101509;border:0;border-radius:7px;font-size:17px;font-weight:800;margin-top:22px;padding:10px 38px}
+.fm-home-action span{position:absolute;right:15px}
+.fm-home-up>header{position:static;background:none;display:flex;justify-content:space-between;align-items:center;margin:15px 4px 8px;color:inherit}
+.fm-home-up h2{font-size:23px;margin:0;letter-spacing:-.035em}
+.fm-home-up header button{width:auto;min-height:44px;padding:4px;background:transparent;color:#38485d;border:0;text-decoration:underline}
+.fm-home-tile{text-align:center;border:1px solid #d1d8e2;border-radius:6px;min-width:53px;overflow:hidden}
+.fm-home-tile small{background:#e8ecf1;text-transform:uppercase;font-weight:750}
+.fm-home-tile strong{display:block;font-size:26px}
+.fm-home-next small{font-size:14px;margin:2px 0}
+.fm-home-next div+div small:last-child{font-style:italic}

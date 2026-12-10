@@ -20,7 +20,7 @@ function server({hold,fail=false}={}){
 }
 
 test('permanent deletion previews linked data, supports cancel, and focuses the safe choice before confirmation',async t=>{
- const s=server(),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('command-home');await settle();
+ const s=server(),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('account-activity');await settle();
  click(h,'[data-delete-type="EVENT"]');await settle();
  const doc=h.window.document;assert.match(doc.querySelector('dialog').textContent,/2 registrations/);assert.ok(doc.querySelector('h2').textContent);assert.equal(doc.querySelector('Cup'),null);
  assert.equal(doc.activeElement,doc.querySelector('[data-delete-cancel]'));assert.equal(doc.querySelector('[data-delete-commit]').disabled,false);
@@ -49,14 +49,14 @@ test('a running practice must be paused before permanent deletion',async t=>{
 });
 
 test('a deletion is submitted once and a stale preview leaves all records available',async t=>{
- const hold=deferred(),s=server({hold,fail:true}),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('command-home');await settle();
+ const hold=deferred(),s=server({hold,fail:true}),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('account-activity');await settle();
  click(h,'[data-delete-type="EVENT"]');await settle();click(h,'[data-delete-commit]');click(h,'[data-delete-commit]');await settle();
  assert.equal(s.writes.filter(w=>w.action==='DELETE').length,1);hold.resolve();await settle();
  assert.match(h.window.document.querySelector('[data-delete-error]').textContent,/changed/);assert.equal(h.window.document.querySelector('[data-delete-commit]').disabled,true);assert.ok(h.api.state.remoteSetups.some(e=>e.id===event.id));assert.deepEqual(h.errors,[]);
 });
 
 test('an old account’s delayed deletion cannot modify the next account’s workspace',async t=>{
- const hold=deferred(),s=server({hold}),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('command-home');await settle();
+ const hold=deferred(),s=server({hold}),h=await controllerHarness(s.handler);t.after(h.close);h.api.route('account-activity');await settle();
  click(h,'[data-delete-type="EVENT"]');await settle();click(h,'[data-delete-commit]');await settle();
  h.api.selectMemberWorkspace({id:'other-user'});const state=h.local('next-account-practice');hold.resolve();await settle();
  assert.equal(state.ownerUserId,'other-user');assert.ok(state.eventWorkspaces['next-account-practice']);assert.equal(state.activeEventId,'next-account-practice');assert.deepEqual(h.errors,[]);
@@ -64,7 +64,7 @@ test('an old account’s delayed deletion cannot modify the next account’s wor
 
 test('deletion on another device also clears an active draft already linked to the deleted event',async t=>{
  const h=await controllerHarness(r=>r.path.endsWith('/controller-setups')?response({items:[],deletedEventIds:[event.id]}):undefined);t.after(h.close);
- const state=h.local('pending-local');state.pendingCreations['pending-local']={requestId:'pending-request',createdId:event.id};h.api.save();h.api.route('command-home');await settle();
+ const state=h.local('pending-local');state.pendingCreations['pending-local']={requestId:'pending-request',createdId:event.id};h.api.save();h.api.route('account-activity');await settle();
  assert.equal(state.activeEventId,null);assert.equal(state.eventWorkspaces['pending-local'],undefined);assert.equal(state.pendingCreations['pending-local'],undefined);assert.deepEqual(h.errors,[]);
 });
 

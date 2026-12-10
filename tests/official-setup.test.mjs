@@ -47,7 +47,7 @@ test('scrimmage uses a registered Coach team and stays pending, with a direct Ga
   const command = harness.requests.find(request => request.path.endsWith('/controller-setups') && request.method === 'POST').body;
   assert.equal(command.kind, 'SCRIMMAGE'); assert.equal(command.teamId, 'team-1'); assert.equal(command.terms.playersPerTeam, 5); assert.equal(command.timezone, 'America/Chicago');
   assert.equal('teams' in command, false); assert.equal(harness.window.document.querySelector('[data-setup-action="open"]'), null);
-  harness.window.document.querySelector('#modal').close(); harness.api.route('command-home');
+  harness.window.document.querySelector('#modal').close(); harness.api.route('account-activity');
   const card = harness.window.document.querySelector('.setup-pending'); assert.match(card.textContent, /Shared Setup.*Waiting for confirmation/s); assert.doesNotMatch(card.textContent, /ABC123/); assert.ok(card.querySelector('a').href.includes('/scrimmages?event='));
 });
 

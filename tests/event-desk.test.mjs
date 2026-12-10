@@ -16,7 +16,7 @@ test("Event Desk filters actual public listings and keeps account collections na
   const h = await controllerHarness(server); t.after(h.close);
   const state = h.local("local-cup");
   state.event.eventType = "Paintball tournament"; state.session.active = false; state.session.type = "event";
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   const doc = h.window.document;
   assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Dashboard");
   assert.equal(doc.querySelectorAll('[data-desk-event="local-cup"]').length, 1, "the current device draft appears once");
@@ -42,7 +42,7 @@ test("Event Desk filters actual public listings and keeps account collections na
 test("Event Desk opens creation and resumes an unchanged live match", async t => {
   const h = await controllerHarness(request => request.path.endsWith("/organizers") ? response({fields:[],leagues:[{id:"test-league",name:"Test league"}],programs:[]}) : undefined); t.after(h.close);
   const state = h.local("active-match"), before = structuredClone(state.controller);
-  h.api.route("command-home"); await settle();
+  h.api.route("account-activity"); await settle();
   const doc = h.window.document;
   assert.equal(doc.body.classList.contains("event-desk"), true);
   h.api.route('event-library'); await settle();doc.querySelector('[data-org-action="event"]').click();

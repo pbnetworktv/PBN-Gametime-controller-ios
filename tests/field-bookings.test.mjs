@@ -12,7 +12,7 @@ test('league-only operators can open bookings from the dashboard and keep a draf
   const doc = h.window.document;
   h.api.route('command-home');
   await settle();
-  doc.querySelector('[data-route="field-bookings"]').click();
+  doc.querySelector('.fm-home-up [data-route="field-bookings"]').click();
   await settle();
   assert.match(doc.querySelector('[data-booking-desk]').textContent, /Airsoft Series/);
   doc.querySelector('[data-crm="new"]').click();
