@@ -908,10 +908,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     staffAuthReady = true;
     controllerLoading("Preparing your destination\u2026", 0.86);
     await launchLinkReady;
-    if (!playerController && !pendingEventId && fieldManager.snapshot().hub?.owned.length && !["league","player"].includes(state.startRole)) {
-      state.startRole = "field";
-      state.route = "field-hub";
-      fullVenue = false;
+    if (!playerController && !pendingEventId && !state.session?.active && !state.controller?.activeAnchor && ["field-hub","command-home","role-choice"].includes(state.route)) {
+      state.route = state.startRole ? "command-home" : "role-choice";
     }
     if (!playerController && !pendingEventId && new URLSearchParams(location.search).get('view') === 'field-playlists') state.route = 'field-playlists';
     if (!playerController && !pendingEventId && new URLSearchParams(location.search).get('view') === 'field-bookings') state.route = 'field-bookings';
@@ -1411,8 +1409,6 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const status = remoteEventsError ? escapeHtml(remoteEventsError) : remoteEventsLoading ? "Loading events…" : rows.length || localEvents.length ? "" : "No events scheduled.";
       return page('<section class="fm-workspace"><div class="desk-page-heading"><h1>Events</h1><button type="button" class="primary" data-action="schedule-field-event">'+(draft?"Resume event draft":"Schedule an event")+'</button></div><section class="fm-panel"><p role="status">'+status+'</p>'+venueListings+content+'</section>'+(fieldTools?'<details><summary>Venue tournament tools</summary>'+fieldTools+'</details>':'')+'</section>', "command-home", "command-screen field-manager-screen");
     }
-    if (state.route === "command-home" && state.startRole === "field" && fullVenue && guideNode?.guideStatus().complete) return route("field-hub");
-    if (state.route === "command-home" && state.startRole === "field" && renderVenueGuide()) return;
     if(state.route==="event-library")return page(organizerManager.leaguesView(),"command-home","command-screen field-manager-screen");
     const view = state.route === "scrimmage-library" ? "scrimmages" : "dashboard";
     if (!calendarDate(deskCalendar.selectedDate)) deskCalendar.selectedDate = initialCalendarDate(deskScheduleItems(state));
