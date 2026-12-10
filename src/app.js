@@ -1183,7 +1183,13 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     try {
       const { mountFieldBookings } = await import('./field-bookings.js');
       if (!host.isConnected || bookingsOwner !== owner) return;
-      await mountFieldBookings(host,requestFieldData,preferred,() => deskScheduleItems(state).map(({event}) => ({...event, day:deskDate(event)?.raw,time:event.startTime || ''})));
+      await mountFieldBookings(host,requestFieldData,preferred,() => deskScheduleItems(state).map(({event}) => ({...event, day:deskDate(event)?.raw,time:event.startTime || ''})), async agreement => {
+        await refreshRemoteEvents();
+        if (!host.isConnected) return;
+        const selected = state.remoteEvents.find(event => event.id === agreement.eventId);
+        if (!selected) throw Error('Tournament setup is unavailable. Refresh and try again.');
+        await activateRemoteEvent(selected, {openControl:false, leagueTask:'setup', hostAgreement:agreement});
+      });
     } catch {
       if (host.isConnected) {
         bookingsOwner = '';
@@ -1269,6 +1275,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
     const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
+    if (desk && state.event?.hostAgreementId && ['fields','teams','schedule-builder','publishing','event-dashboard'].includes(state.route)) {
+      const league = state.event.registrationProfile?.leagueId;
+      const slot = app.querySelector('.desk-event-nav');
+      if (league && slot) slot.insertAdjacentHTML('afterend','<div class="ha-setup-host"><span><strong>'+escapeHtml(state.event.venue)+'</strong> · '+escapeHtml(state.event.hostArea || 'Whole venue')+' · '+escapeHtml(state.event.startDate)+'</span><button type="button" data-route="field-bookings" data-booking-league="'+escapeHtml(league)+'" data-booking-agreement="'+escapeHtml(state.event.hostAgreementId)+'">Host agreement</button></div>');
+    }
     if (desk && state.authMode === 'member' && ['command-home','field-hub','event-library'].includes(state.route)) {
       const screen = app.querySelector('.screen');
       screen?.insertAdjacentHTML('afterbegin','<button type="button" class="bk-shortcut" data-route="field-bookings">Calendar &amp; bookings</button>');
@@ -3490,7 +3501,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     controller.undoStack = [];
     return controller;
   }
-  async function activateRemoteEvent(selected, { openControl = playerController, leagueTask = "" } = {}) {
+  async function activateRemoteEvent(selected, { openControl = playerController, leagueTask = "", hostAgreement = selected.hostAgreement } = {}) {
     if(!controllerMatchesProduct(selected))return toast(playerController?'Open this organizer event in PBN Field Manager.':'Open this match in the Game Time Match Controller.');
     if (coinConfirming) return toast("Wait for the current result to finish saving, then try again.");
     const previousEventId = state.activeEventId;
@@ -3533,7 +3544,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const { name, startDate, endDate, startTime, venue, format: format2, pointLimit, matchTerms } = settings;
       Object.assign(eventRecord, { name, startDate, endDate, startTime, venue, format: format2, pointLimit, ...matchTerms ? { matchTerms } : {}, date: remoteEventDateLabel(settings) });
     }
-    const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
+    if (hostAgreement) {
+        const dates = {name:hostAgreement.title, venue:hostAgreement.fieldName, fieldId:hostAgreement.fieldId, startDate:hostAgreement.date, endDate:hostAgreement.endDate || hostAgreement.date, startTime:hostAgreement.start || selected.startTime};
+        Object.assign(eventRecord, dates, {date:remoteEventDateLabel(dates),hostAgreementId:hostAgreement.id,hostArea:hostAgreement.area});
+        if (eventRecord.controllerSettings) Object.assign(eventRecord.controllerSettings, dates);
+      }
+      const scheduleSource = stored?.schedule || (Array.isArray(selected.schedule) ? selected.schedule : []);
     const schedule = scheduleSource.map((match) => ({ ...match, left: String(match.left).replace(/[<>"`]/g, ""), right: String(match.right).replace(/[<>"`]/g, ""), eventId }));
     state.activeEventId = eventId;
     coinConfirming = false;
@@ -3573,7 +3589,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
     if (button.dataset.route === 'field-bookings') {
       const league = button.dataset.bookingLeague;
-      bookingScope = league ? {type:'LEAGUE',id:league} : ['field-hub','event-library'].includes(state.route) ? {type:state.route==='field-hub'?'FIELD':'LEAGUE',id:state.route==='field-hub'?fieldManager.snapshot().selected:''} : null;
+      bookingScope = league ? {type:'LEAGUE',id:league,draft:button.dataset.bookingDraft || '',agreement:button.dataset.bookingAgreement || ''} : ['field-hub','event-library'].includes(state.route) ? {type:state.route==='field-hub'?'FIELD':'LEAGUE',id:state.route==='field-hub'?fieldManager.snapshot().selected:''} : null;
     }
     if (button.dataset.route) return route(button.dataset.route);
     if (button.dataset.clockSeconds) {

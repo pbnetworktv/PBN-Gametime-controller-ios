@@ -66,7 +66,8 @@
   }
   function card(e){
     const remaining=e.entries.filter(r=>!r.checkedIn).length;
-    return '<article class="lw-card"><small>'+esc(e.stage)+'</small><h3>'+esc(e.name)+'</h3><p>'+esc(date(e.date))+' · '+esc(e.venue)+'</p><p>'+esc(e.divisions.map(d=>d.name).join(', '))+'</p><p>'+e.entries.length+' of '+e.capacity+' entries registered'+(e.stage==='Check-in'?' · '+remaining+' awaiting check-in':'')+'</p>'+action(e)+'</article>';
+    const hostRequest=e.stage==='Draft'?'<button type="button" class="secondary" data-route="field-bookings" data-booking-league="'+esc(selected)+'" data-booking-draft="'+esc(e.id)+'">Host agreement</button>':'';
+    return '<article class="lw-card"><small>'+esc(e.stage)+'</small><h3>'+esc(e.name)+'</h3><p>'+esc(date(e.date))+' · '+esc(e.venue)+'</p><p>'+esc(e.divisions.map(d=>d.name).join(', '))+'</p><p>'+e.entries.length+' of '+e.capacity+' entries registered'+(e.stage==='Check-in'?' · '+remaining+' awaiting check-in':'')+'</p>'+action(e)+hostRequest+'</article>';
   }
   function overview(){
     const priorities=['Live','Check-in','Upcoming','Draft'];
