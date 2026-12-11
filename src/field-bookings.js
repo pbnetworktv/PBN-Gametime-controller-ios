@@ -1,4 +1,4 @@
-import {agreementCalendarSessions, agreementForm, agreementStatus, agreementView} from './host-agreement.js';
+import {agreementCalendarSessions, agreementForm, agreementStatus, agreementView, roleDue} from './host-agreement.js';
 // Private venue and league calendars. All durable records come from the authorized workspace.
 const kinds = ['Private party','Open play','Team practice','Scrimmage','Tournament','Scenario day','Other'];
 const sports = ['Paintball','Airsoft','Mixed / other'];
@@ -47,10 +47,18 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
   function requestRow(r,calendarView=false) {
     const when=calendarView?agreementCalendarSessions(r,date).join(' · '):dayLabel(r.date);
     const where=current.type==='FIELD'?r.leagueName:r.fieldName;
-    return '<button type="button" class="ha-row" data-crm="agreement" data-value="'+h(r.id)+'"><span><strong>'+h(r.title)+'</strong><small>'+h([where,when,r.area||'Whole venue'].join(' · '))+'</small><small>'+h(agreementStatus(r))+'</small></span><span aria-hidden="true">›</span></button>';
+    const review=roleDue(r)===current.type;
+    const action=review?(r.offer?'Review changes':'Review &amp; approve'):'View details';
+    return '<button type="button" class="ha-row" data-crm="agreement" data-value="'+h(r.id)+'"><span><strong>'+h(r.title)+'</strong><small>'+h([where,when,r.area||'Whole venue'].join(' · '))+'</small><small>'+h(agreementStatus(r))+'</small></span><span class="'+(review?'ha-review-link':'')+'">'+action+'</span></button>';
+  }
+  function calendarDecisions() {
+    const waiting=dateRequests.filter(r=>roleDue(r)===current.type).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!waiting.length)return '';
+    return '<section class="bk-decisions"><h2>Needs your decision</h2>'+waiting.slice(0,3).map(r=>requestRow(r)).join('')+
+      (waiting.length>3?button('view-requests','View all '+waiting.length+' requests needing a decision'):'')+'</section>';
   }
   function requestList() {
-    const ordered=dateRequests.slice().sort((a,b)=>Number((b.due||'')===current.type)-Number((a.due||'')===current.type)||a.date.localeCompare(b.date));
+    const ordered=dateRequests.slice().sort((a,b)=>Number(roleDue(b)===current.type)-Number(roleDue(a)===current.type)||a.date.localeCompare(b.date));
     return '<h2>Host agreements</h2>'+(current.type==='LEAGUE'?button('ask-date','Request a field date','','primary'):'')+
       (ordered.map(r=>requestRow(r)).join('')||hint(current.type==='FIELD'?'League requests for your venue will appear here.':'No dates requested yet.'));
   }
@@ -182,7 +190,7 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
     const scopeControl=scopes.length>1 ? field('Workspace','<select name="scope">'+scopes.map((s,i)=>'<option value="'+i+'"'+(s===current?' selected':'')+'>'+h(s.name)+' · '+(s.type==='FIELD'?'Venue':'League')+'</option>').join('')+'</select>') : '<span class="bk-workspace">'+h(current.name)+'</span>';
     root.innerHTML='<div class="bk-head"><div>'+scopeControl+'<h1>Bookings</h1></div>'+button('new','New booking','','primary')+'</div>'+
       '<nav class="bk-tabs" aria-label="Booking views">'+['Calendar','Follow-ups','Customers'].map(t=>'<button type="button" data-crm="tab" data-value="'+t+'" aria-pressed="'+(t===tab)+'">'+t+(t==='Follow-ups'&&n?' ('+n+')':'')+'</button>').join('')+'</nav>'+
-      (notice?hint(notice):'')+(tab==='Calendar'?'<div class="bk-section">'+button('view-requests','Date requests'+(dateRequests.some(r=>r.status==='Pending')?' ('+dateRequests.filter(r=>r.status==='Pending').length+')':''))+(current.type==='LEAGUE'?button('ask-date','Request a field date'):'')+'</div>'+calendar():tab==='Date requests'?requestList():tab==='Follow-ups'?followups():'<div class="bk-section"><h2>Customers</h2>'+button('add-person','Add customer')+'</div>'+field('Find a customer',input('search','search',filter,'placeholder="Name, phone or email"'))+'<div data-people>'+peopleResults()+'</div>')+
+      (notice?hint(notice):'')+(tab==='Calendar'?calendarDecisions()+'<div class="bk-section">'+button('view-requests','Date requests'+(dateRequests.some(r=>r.status==='Pending')?' ('+dateRequests.filter(r=>r.status==='Pending').length+')':''))+(current.type==='LEAGUE'?button('ask-date','Request a field date'):'')+'</div>'+calendar():tab==='Date requests'?requestList():tab==='Follow-ups'?followups():'<div class="bk-section"><h2>Customers</h2>'+button('add-person','Add customer')+'</div>'+field('Find a customer',input('search','search',filter,'placeholder="Name, phone or email"'))+'<div data-people>'+peopleResults()+'</div>')+
       '<div class="bk-footer">'+button('refresh','Refresh bookings')+'</div>'+(tab==='Calendar'?shareControls():'');
   }
   function customerDetail(c) {

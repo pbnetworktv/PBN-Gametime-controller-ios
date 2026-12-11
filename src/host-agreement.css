@@ -470,3 +470,7 @@
     font-size: 0.91rem;
   }
 }
+
+.bk .bk-decisions {margin:1rem 0}
+.bk .ha-review-link {display:inline-block;flex-shrink:0;background:#c0ef62;color:#102640;border-radius:6px;padding:.55rem .7rem;font-weight:700}
+@media(max-width:480px){.bk button.ha-row:has(.ha-review-link){display:grid;justify-content:stretch}.ha-row .ha-review-link{text-align:center}}
