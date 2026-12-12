@@ -1,3 +1,4 @@
+import { fieldWelcomeView, bindFieldWelcome } from "./field-welcome.js";
 import {createBreakMusic} from './break-music.js';
 import { registrationFields, readRegistrationFields, defaultRegistrationProfile, newRegistrationDivision } from './tournament-registration.js';
 import {mountNdaGate} from "./nda-ui.js";
@@ -19,7 +20,7 @@ import { createPbnRequest } from "./companion-api.js";
 import { controllerEventFromLink } from "./controller-handoff.js";
 import { htmlText, staffJoinView, organizerStaffView } from "./companion-view.js";
 import { createOfficialSetup } from "./official-setup.js";
-import { companionHomeView, deskIcon, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems, deskItems } from "./companion-home.js";
+import { companionHomeView, deskHeader, deskNavigation, deskEventRow, deskDate, deskTime, deskScheduleItems, deskItems } from "./companion-home.js";
 import { calendarDate, calendarToday, calendarMonthDate, initialCalendarDate, shiftCalendarDay, shiftCalendarMonth } from "./desk-calendar.js";
 import {createPermanentDeletion,deleteResourceButton} from "./permanent-deletion.js";
 import { eventListingControls } from "./event-listing-controls.js";
@@ -1273,7 +1274,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     const pageDocument = app.ownerDocument;
     pageDocument.body?.classList.toggle("event-desk", desk);
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
-    const eventNavigation = desk && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
+    const eventNavigation = desk && !chooser && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${desk && !chooser ? deskNavigation(state.route, true) : !desk && active ? nav(active) : ""}</div>`;
     if (desk && state.event?.hostAgreementId && ['fields','teams','schedule-builder','publishing','event-dashboard'].includes(state.route)) {
       const league = state.event.registrationProfile?.leagueId;
@@ -1349,14 +1350,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     (pageDefinitions[state.route] || renderLogin)();
   }
   function renderRoleChoice() {
-    if(playerController)return renderPlayerMatchControl();
-    const options = [
-      { id: "field", number: "01", eyebrow: "FIELD / VENUE OWNER", title: "Run my field", description: "Venue access, community news and events.", next: "VENUE COMMAND", icon: "home" },
-      { id: "league", number: "02", eyebrow: "LEAGUE COMMISSIONER", title: "Run my league", description: "Leagues, tournaments, seasons and series.", next: "LEAGUE COMMAND", icon: "calendar" },
-
-    ];
-    const cards = options.map((item) => '<button type="button" class="fm-role-option" data-action="select-start-role" data-start-role="' + item.id + '"><span class="fm-role-option-serial">' + item.number + '</span><span class="fm-role-option-icon">' + deskIcon(item.icon) + '</span><span class="fm-role-option-copy"><small>' + item.eyebrow + '</small><strong>' + item.title + '</strong><span>' + item.description + '</span></span><span class="fm-role-option-cta">' + item.next + ' <span aria-hidden="true">↗</span></span></button>').join("");
-    page('<div class="fm-role-intro"><h1>What are you here for?</h1><div class="fm-role-options" role="group" aria-label="Choose your Field Manager workspace">' + cards + '</div><div class="fm-role-footer"><a href="/game-time/app/controller">Run a scrimmage, challenge or practice tournament in Game Time</a><button type="button" data-action="select-start-role" data-start-role="overview" class="fm-role-browse">VIEW ALL TOOLS <span aria-hidden="true">↗</span></button></div></div>', null, 'command-screen fm-role-choice-screen');
+    if (playerController) return renderPlayerMatchControl();
+    page(fieldWelcomeView(), null, "command-screen fm-role-choice-screen");
+    bindFieldWelcome(app.querySelector(".fm-welcome"));
   }
   function renderLogin() {
     startLoginMusic();
