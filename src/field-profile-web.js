@@ -76,7 +76,7 @@
       if (toggle) { toggle.checked = data.showBannerName; toggle.disabled = !data.canPost; }
       panel.querySelector('[data-profile-controls]').disabled = !data.canPost;
       updateSceneControls(panel, data);
-      notice(panel, 'Profile ready. Changes appear on the GameTime field banner.');
+      notice(panel, data.field.coverUrl ? 'Choosing a field scene will replace your cover photo. Edit your cover from Home.' : 'Profile ready. Changes appear on the GameTime field banner.');
     } catch (error) {
       if (panel.isConnected) notice(panel, error.message || 'Could not load venue profile.', true);
     }

@@ -1414,6 +1414,10 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (!preferred) try { preferred = localStorage.getItem(homePreference()); } catch {}
     const scope = scopes.find(item => item.type + ':' + item.id === preferred)
       || scopes.find(item => item.type === (state.startRole === 'league' ? 'LEAGUE' : 'FIELD')) || scopes[0];
+    const manager = fieldManager.snapshot();
+    if (scope?.type === 'FIELD' && manager.selected !== scope.id && manager.hub?.owned.some(f=>f.id===scope.id)) {
+      Object.assign(manager,{selected:scope.id,mode:'',editing:null,draft:null,preview:false});
+    }
     const key = scope && JSON.stringify([accountGeneration, state.ownerUserId, scope.type, scope.id]);
     if (scope && homeCalendar?.key !== key) {
       const record = homeCalendar = {key};
@@ -1424,7 +1428,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         });
     }
     page(workspaceHome({scopes,scope,calendar:scope && homeCalendar?.value,events:state.remoteEvents || [],
-      today:localDateValue(),role:state.startRole,staff:staffMineView,session:state.session,
+      today:localDateValue(),role:state.startRole,staff:staffMineView,session:state.session,generation:accountGeneration,
       ownerError:organizerManager.snapshot().error || fieldManager.snapshot().error,eventsError:remoteEventsError}),
       'command-home','command-screen field-manager-screen');
   }
@@ -3685,6 +3689,11 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       const destinations2 = { field: "field-hub", league: "event-library", player: "match-control", overview: "command-home" };
       const selection = button.dataset.startRole;
       if (!Object.prototype.hasOwnProperty.call(destinations2, selection)) return;
+      if (selection === 'field' && fieldManager.snapshot().hub?.owned.length) {
+        const venue = fieldManager.snapshot().selected;
+        try { localStorage.setItem(homePreference(), 'FIELD:' + venue); } catch {}
+        destinations2.field = 'command-home';
+      }
       state.startRole = selection;
       save();
       route(destinations2[selection]);

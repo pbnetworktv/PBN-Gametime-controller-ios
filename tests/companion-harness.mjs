@@ -72,7 +72,7 @@ export async function controllerHarness(handler = () => undefined, {waitForReady
   for (const script of venueScripts) window.eval(script);
   window.eval(compiled.outputFiles[0].text);
   if (liveBoard) {
-    for (const name of ['community-feed.js','venue-board.js']) window.eval(await readFile(new URL('src/'+name,root),'utf8'));
+    for (const name of ['community-feed.js','venue-home.js','venue-board.js']) window.eval(await readFile(new URL('src/'+name,root),'utf8'));
   }
   const api = window.__controller;
   const ready=api.ready(); if(waitForReady)await ready; await settle();

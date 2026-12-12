@@ -19,17 +19,25 @@
   };
 
   let mounted;
-  function clear(){if(mounted){mounted.api.unmount();mounted.panel.remove();mounted=null;}}
+  function clear(){if(mounted){mounted.home?.destroy();mounted.api.unmount();mounted.panel.remove();mounted=null;}}
   function mount(){
     const selected=root.querySelector('.fm-field-cards [aria-pressed=true]');
-    const workspace=selected?.closest('.fm-workspace');
+    const home=root.querySelector('[data-venue-home]');
+    const workspace=home || selected?.closest('.fm-workspace');
     const slot=workspace?.querySelector('[data-community-feed-slot]');
     if(!slot){clear();return;}
-    const fieldId=selected.dataset.fieldId;
-    if(mounted?.fieldId!==fieldId)clear();
-    if(!mounted)mounted=create(fieldId);
+    const fieldId=home?.dataset.venueHome || selected.dataset.fieldId;
+    const key=home ? 'home:'+home.dataset.homeGeneration+':'+fieldId : 'board:'+fieldId;
+    if(mounted?.key!==key)clear();
+    if(!mounted){
+      mounted=create(fieldId);
+      mounted.key=key;
+      if(home)mounted.home=window.createVenueHome(fieldId, home.dataset.venueName, mounted.panel, mounted.pollForm);
+    }
+    if(home)mounted.home.attach(home);
     const {panel,api}=mounted;
     if(panel.parentNode!==slot){slot.append(panel);for(const sheet of panel.querySelectorAll('dialog.gt-new-post, dialog.fm-poll-sheet:has(form)')){if(!sheet.matches(':modal')){if(sheet.open)sheet.close();sheet.showModal();}}}
+    mounted.home?.syncFeed();
     const tab=root.querySelector('.app-shell')?.dataset.tourTab?.toLowerCase();
     if(tab!==mounted.tab){mounted.tab=tab;api.render(mounted.revision,tab);}
   }

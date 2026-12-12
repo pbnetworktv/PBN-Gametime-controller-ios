@@ -65,7 +65,8 @@ test('verified field owners compose a community update before posting with nativ
   h.api.route('field-hub');await settle();
   const doc=h.window.document;
   assert.ok(doc.querySelector('.fm-field-cards').textContent.includes('Test Field'));
-  doc.querySelector('.gt-social-prompt-photo').click();await settle();
+  await waitForBoard(doc,'.gt-social-prompt-photo');
+  doc.querySelector('.gt-social-prompt-photo').click();await waitForBoard(doc,'dialog textarea');
   const text=doc.querySelector('dialog textarea');
   Object.getOwnPropertyDescriptor(h.window.HTMLTextAreaElement.prototype,'value').set.call(text,'Friday night <img src=x>');
   text.dispatchEvent(new h.window.Event('input',{bubbles:true}));await settle();
@@ -160,7 +161,8 @@ test('the venue Upcoming tab lists each scheduled event with a read-only link', 
   const h=await controllerHarness(communityServer(upcoming),{liveBoard:true});t.after(h.close);
   h.api.route('field-hub');await settle();
   const doc=h.window.document;
-  doc.querySelector('#gt-field-tab-upcoming').click();await settle();
+  await waitForBoard(doc,'#gt-field-tab-upcoming');
+  doc.querySelector('#gt-field-tab-upcoming').click();await waitForBoard(doc,'.gt-venue-event-link');
   const links=[...doc.querySelectorAll('.gt-venue-event-link')];
   assert.equal(links.length,2);assert.match(links[1].href,/community\/1$/);
   assert.equal(doc.querySelectorAll('[data-action="open-remote-event"]').length,0);
@@ -169,3 +171,50 @@ test('the venue Upcoming tab lists each scheduled event with a read-only link', 
   assert.deepEqual(h.errors, []);
 });
 
+
+
+// React commits may arrive after the calendar redraws the surrounding shell.
+async function waitForBoard(doc, selector) {
+  for(let i=0;i<100;i++){
+    if(doc.querySelector(selector))return;
+    await new Promise(resolve=>setTimeout(resolve,10));
+  }
+  assert.fail('Community did not render '+selector);
+}
+
+test('venue Home uses the selected field for its audience, composer, calendar and player page',async t=>{
+  const fields=[fieldA,{...fieldB,name:'Second Venue'}];
+  const h=await controllerHarness(req=>{
+    if(req.path==='/api/fields/hub')return response({fields,owned:fields,claims:[],posts:[]});
+    if(req.path.endsWith('/field-bookings'))return response({bookings:[],dateRequests:[]});
+    const item=fields.find(f=>req.path.split('/').includes(f.id));
+    if(!item)return;
+    if(req.path.includes('/field-home/'))return response({...item,teams:3,players:item.id===fieldA.id?0:27});
+    if(req.path.endsWith('/activity'))return response({teams:[],upcoming:[],unavailableSources:[]});
+    if(req.method==='POST')return response({});
+    return response({field:item,canPost:true,viewer:{name:'Tester'},officialPosts:[],communityPosts:[]});
+  },{liveBoard:true,startRole:'field'});
+  t.after(h.close);
+  const doc=h.window.document;
+  await waitForBoard(doc,'.vh-compose:not([hidden])');
+  assert.equal(doc.querySelector('[data-switch=players] b').textContent,'0');
+  const picker=doc.querySelector('[data-home-picker]');
+  picker.value='FIELD:field-b';
+  picker.dispatchEvent(new h.window.Event('change',{bubbles:true}));
+  await waitForBoard(doc,'[data-venue-home=field-b] .vh-compose:not([hidden])');
+  assert.equal(doc.querySelector('[data-switch=players] b').textContent,'27');
+  assert.equal(doc.querySelector('.vh-tools a').pathname,'/game-time/app/map/communities/field-b');
+  assert.equal(doc.querySelector('.vh-community [data-home-id]').dataset.homeId,'field-b');
+  doc.querySelector('[data-switch=teams]').click();
+  await waitForBoard(doc,'.gt-teams-heading');
+  doc.querySelector('.vh-back').click();
+  await waitForBoard(doc,'.vh-compose:not([hidden])');
+  doc.querySelector('[data-write=post]').click();
+  await waitForBoard(doc,'dialog.gt-new-post textarea');
+  const input=doc.querySelector('dialog.gt-new-post textarea');
+  Object.getOwnPropertyDescriptor(h.window.HTMLTextAreaElement.prototype,'value').set.call(input,'Open play Sunday');
+  input.dispatchEvent(new h.window.Event('input',{bubbles:true}));await settle();
+  doc.querySelector('dialog.gt-new-post button[type=submit]').click();await settle();
+  assert.deepEqual(h.requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/game-time/field-community/field-b']);
+  assert.deepEqual(h.errors,[]);
+});
