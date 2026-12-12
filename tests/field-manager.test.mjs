@@ -218,3 +218,43 @@ test('venue Home uses the selected field for its audience, composer, calendar an
   assert.deepEqual(h.requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/game-time/field-community/field-b']);
   assert.deepEqual(h.errors,[]);
 });
+
+test('league Home posts and starts events for the chosen league, never the selected venue', async t => {
+  const league = {id:'league-b',name:'Valley League'};
+  const h = await controllerHarness(req => {
+    if (req.path === '/api/fields/hub') return response(baseHub());
+    if (req.path.endsWith('/organizers')) return response({fields:[fieldA],leagues:[{id:'league-a',name:'Other'},league],programs:[]});
+    if (req.path.endsWith('/field-bookings')) return response({bookings:[],dateRequests:[
+      {id:'confirmed',date:'2099-01-08',status:'Approved',title:'Winter Cup',fieldName:'The Ranch',start:'09:00'},
+    ]});
+    if (req.path.endsWith('/field-home/league-b')) return response({...league,isLeague:true,players:22,teams:4});
+    if (req.path.includes('/field-community/league-')) return response({
+      isLeague:true,field:league,canPost:true,viewer:{name:'Tester'},officialPosts:[],communityPosts:[],
+    });
+  }, {liveBoard:true,startRole:'league'});
+  t.after(h.close);
+  const doc = h.window.document;
+  const picker = doc.querySelector('[data-home-picker]');
+  picker.value='LEAGUE:league-b';
+  picker.dispatchEvent(new h.window.Event('change',{bubbles:true}));
+  await waitForBoard(doc,'[data-venue-home=league-b] .vh-compose:not([hidden])');
+  assert.equal(doc.querySelector('.vh-id h1').textContent,'Valley League');
+  assert.equal(doc.querySelectorAll('[data-photo]:enabled').length,2);
+  assert.deepEqual([...doc.querySelectorAll('.vh-stats b')].map(b=>b.textContent),['22','4','1']);
+  assert.match(doc.querySelector('.vh-next').textContent,/Winter Cup.*The Ranch/);
+  assert.equal(doc.querySelector('[data-booking-request]').dataset.homeId,'league-b');
+  assert.equal(doc.querySelector('.vh-tools a').pathname,'/game-time/app/map/communities/league-b');
+  assert.ok(!doc.querySelector('[data-write=poll]'));
+  doc.querySelector('[data-write=post]').click();
+  await waitForBoard(doc,'dialog.gt-new-post textarea');
+  const input=doc.querySelector('dialog.gt-new-post textarea');
+  Object.getOwnPropertyDescriptor(h.window.HTMLTextAreaElement.prototype,'value').set.call(input,'Registration opens Friday');
+  input.dispatchEvent(new h.window.Event('input',{bubbles:true}));await settle();
+  doc.querySelector('dialog.gt-new-post button[type=submit]').click();await settle();
+  assert.deepEqual(h.requests.filter(r=>r.method==='POST').map(r=>r.path),['/api/game-time/field-community/league-b']);
+  await waitForBoard(doc,'.vh-compose:not([hidden])');
+  doc.querySelector('[data-write=event]').click();
+  await settle();
+  assert.equal(doc.querySelector('#newEventRegistration-organizerKey').value,'LEAGUE:league-b');
+  assert.deepEqual(h.errors,[]);
+});

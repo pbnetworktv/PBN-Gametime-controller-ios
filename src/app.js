@@ -1392,7 +1392,16 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     venueEventNode=editor;
     route("all-events");
   }
-  window.addEventListener("venue-compose-event",beginVenueEvent);
+  window.addEventListener("venue-compose-event", () => {
+      const home = app.querySelector('[data-venue-home]');
+      if (home?.dataset.workspaceType === 'LEAGUE') {
+        const id = home.dataset.venueHome;
+        if (organizerManager.context().leagues.some(league => league.id === id))
+          showNewEventSetup({ organizerType:'LEAGUE', organizerId:id, competitionType:'RANKED', eventScope:'ONE_OFF' });
+        return;
+      }
+      if (!home || home.dataset.venueHome === fieldManager.snapshot().selected) beginVenueEvent();
+    });
     let homeCalendar = null;
   function homeScopes() {
     const context = organizerManager.context();
@@ -3693,6 +3702,15 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         const venue = fieldManager.snapshot().selected;
         try { localStorage.setItem(homePreference(), 'FIELD:' + venue); } catch {}
         destinations2.field = 'command-home';
+      }
+      if (selection === 'league' && organizerManager.context().leagues.length) {
+        const leagues = organizerManager.context().leagues;
+        try {
+          const previous = localStorage.getItem(homePreference());
+          if (!leagues.some(item => 'LEAGUE:' + item.id === previous))
+            localStorage.setItem(homePreference(), 'LEAGUE:' + leagues[0].id);
+        } catch {}
+        destinations2.league = 'command-home';
       }
       state.startRole = selection;
       save();

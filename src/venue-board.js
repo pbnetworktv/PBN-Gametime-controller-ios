@@ -27,12 +27,13 @@
     const slot=workspace?.querySelector('[data-community-feed-slot]');
     if(!slot){clear();return;}
     const fieldId=home?.dataset.venueHome || selected.dataset.fieldId;
-    const key=home ? 'home:'+home.dataset.homeGeneration+':'+fieldId : 'board:'+fieldId;
+    const league=home?.dataset.workspaceType==='LEAGUE';
+    const key=home ? 'home:'+home.dataset.homeGeneration+':'+home.dataset.workspaceType+':'+fieldId : 'board:'+fieldId;
     if(mounted?.key!==key)clear();
     if(!mounted){
-      mounted=create(fieldId);
+      mounted=create(fieldId,false,league);
       mounted.key=key;
-      if(home)mounted.home=window.createVenueHome(fieldId, home.dataset.venueName, mounted.panel, mounted.pollForm);
+      if(home)mounted.home=window.createVenueHome(fieldId, home.dataset.venueName, mounted.panel, mounted.pollForm, league);
     }
     if(home)mounted.home.attach(home);
     const {panel,api}=mounted;
@@ -41,13 +42,13 @@
     const tab=root.querySelector('.app-shell')?.dataset.tourTab?.toLowerCase();
     if(tab!==mounted.tab){mounted.tab=tab;api.render(mounted.revision,tab);}
   }
-  function create(fieldId, managementOnly=false){
+  function create(fieldId, managementOnly=false, league=false){
     const panel=document.createElement('section');
     panel.className='fm-board fm-shared-feed';panel.dataset.fieldId=fieldId;
     const host=document.createElement('div'),content=document.createElement('dialog'),status=document.createElement('p');
     content.className='fm-poll-sheet';status.setAttribute('role','status');panel.append(host,content,status);
     const say=text=>{const msg=content.open?content.querySelector('[role=alert]'):status;if(msg)msg.textContent=text;};
-    const api=managementOnly?null:window.mountManagerCommunity(host,fieldId,()=>pollForm());
+    const api=managementOnly?null:window.mountManagerCommunity(host,fieldId,league?undefined:()=>pollForm());
     const handle={panel,api,fieldId,revision:0,tab:undefined,pollForm};
     const refresh=()=>{api?.render(++handle.revision,handle.tab);void window.refreshManagerPosts?.();};
     content.addEventListener('close',()=>{if(!content.open)content.replaceChildren();});

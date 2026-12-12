@@ -252,25 +252,7 @@ export function workspaceHome({
       'data-action="retry-home-calendar"',
       "Try again",
     );
-  else if (!calendar) primary = '<p role="status">Loading your calendar…</p>';
-  else if (scope.type === "LEAGUE")
-    primary = card(
-      "League calendar",
-      "Plan your next event",
-      "",
-      book + ' data-booking-request="1"',
-      "Request a field date",
-    );
-  else
-    primary = card(
-      "Venue calendar",
-      "Plan your next event",
-      "",
-      'data-org-action="event" data-org-type="FIELD" data-org-id="' +
-        h(scope.id) +
-        '"',
-      "Create an event",
-    );
+  else primary = '';
   const linked = new Set(confirmed.map((item) => item.eventId).filter(Boolean));
   const published = upcoming.filter(
     (e) =>
@@ -293,28 +275,17 @@ export function workspaceHome({
     : calendar && !calendar.error
       ? "<p>No confirmed bookings yet.</p>"
       : "";
-  if (scope.type === 'FIELD') {
-    const switching = scopes.length > 1 ? select : '<span>Venue home</span>';
-    const calendarLink = '<button type="button" '+book+'>Bookings</button>';
-    const attention = live || request || calendar?.error ? primary : '';
-    const reminder = next && !live ? '<div class="vh-next"><span>Up next</span>'+row+'</div>' : '';
-    return '<div class="venue-home" data-desk-view="dashboard" data-venue-home="'+h(scope.id)+'" data-venue-name="'+h(scope.name)+'" data-home-generation="'+h(String(generation))+'">'+
-      '<div class="vh-tools">'+switching+'<a target="_blank" rel="noopener" href="/game-time/app/map/communities/'+encodeURIComponent(scope.id)+'">Player view</a></div>'+
-      '<div data-home-banner></div>'+
-      '<div class="vh-alerts">'+attention+(eventsError?'<p role="status">Event updates unavailable. <button data-action="refresh-events">Retry</button></p>':'')+'</div>'+
-      '<div class="vh-community"><h2>Community</h2><button class="vh-back" type="button" hidden>← Community</button>'+calendarLink+'</div>'+
-      '<div data-home-composer></div><div data-community-feed-slot></div>'+reminder+'</div>';
-  }
-  return (
-    intro +
-    primary +
-    (eventsError
-      ? '<p role="status">Event updates unavailable. <button data-action="refresh-events">Retry</button></p>'
-      : "") +
-    '<section class="fm-home-up"><header><h2>Up next</h2><button ' +
-    book +
-    ">View calendar</button></header>" +
-    row +
-    "</section></div>"
-  );
+  const league = scope.type === 'LEAGUE';
+  const switching = scopes.length > 1 ? select : '<span>'+(league?'League':'Venue')+' home</span>';
+  const calendarLink = '<button type="button" '+book+'>'+(league?'View calendar':'Bookings')+'</button>';
+  const reminder = next && !live ? '<div class="vh-next"><span>Up next</span>'+row+'</div>' : '';
+  const count = calendar && !calendar.error && !eventsError ? confirmed.length + published.length : '';
+  const dateRequest = league ? '<button type="button" class="vh-date" '+book+' data-booking-request="1">Request a field date</button>' : '';
+  return '<div class="venue-home" data-desk-view="dashboard" data-venue-home="'+h(scope.id)+'" data-workspace-type="'+scope.type+'" data-venue-name="'+h(scope.name)+'" data-home-generation="'+h(String(generation))+'" data-upcoming-count="'+count+'">'+
+    '<div class="vh-tools">'+switching+'<a target="_blank" rel="noopener" href="/game-time/app/map/communities/'+encodeURIComponent(scope.id)+'">Player view</a></div>'+
+    '<div data-home-banner></div>'+
+    '<div class="vh-alerts">'+primary+(eventsError?'<p role="status">Event updates unavailable. <button data-action="refresh-events">Retry</button></p>':'')+'</div>'+
+    (league?'<div class="vh-calendar">'+reminder+'<div class="vh-plan">'+dateRequest+calendarLink+'</div></div>':'')+
+    '<div class="vh-community"><h2>Community</h2><button class="vh-back" type="button" hidden>← Community</button>'+(league?'':calendarLink)+'</div>'+
+    '<div data-home-composer></div><div data-community-feed-slot></div>'+(league?'':reminder)+'</div>';
 }

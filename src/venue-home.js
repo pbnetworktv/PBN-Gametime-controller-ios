@@ -31,7 +31,7 @@
       (cover && current?'<button type="button" data-remove>Remove cover photo</button>':'')+'</fieldset></form>';
     const q=s=>dialog.querySelector(s);
     q('h2').textContent=cover?'Cover photo':'Profile logo';
-    q('.vh-caption').textContent=cover?'Choose a wide photo for Field Manager and GameTime.':'Your logo appears on your venue page, posts and replies.';
+    q('.vh-caption').textContent=cover?'Choose a wide photo for Field Manager and GameTime.':'Your logo appears on your community page, posts and replies.';
     const canvas=q('canvas'), input=q('[type=file]'), slider=q('[type=range]'), submit=q('[type=submit]'), error=q('[role=alert]');
     const fieldset=q('fieldset');
     if(!cover)canvas.className='vh-round';
@@ -92,12 +92,12 @@
     if(remove)remove.onclick=()=>{
       if(remove.dataset.confirm)return void save(true);
       remove.dataset.confirm='yes';remove.textContent='Confirm removal';
-      q('.vh-caption').textContent='The original field scene will replace your cover. Your logo will stay.';
+      q('.vh-caption').textContent='The original background will replace your cover. Your logo will stay.';
     };
     document.body.append(dialog);dialog.showModal();
   }
 
-  window.createVenueHome=(fieldId,name,panel,openPoll)=>{
+  window.createVenueHome=(fieldId,name,panel,openPoll,league=false)=>{
     const abort=new AbortController(), signal=abort.signal;
     const banner=document.createElement('section'), compose=document.createElement('div');
     banner.className='vh-profile';
@@ -105,15 +105,20 @@
       '<button type="button" class="vh-camera" data-photo="cover" aria-label="Edit cover photo">'+icon('camera')+'<span>Cover</span></button>'+
       '<div class="vh-id"><button type="button" data-photo="logo" class="vh-avatar" aria-label="Edit profile logo"><span class="vh-logo"></span><i>'+icon('camera')+'</i></button>'+
       '<div><h1><span></span>'+icon('check')+'</h1><div class="vh-town"></div></div></div></div>'+
+      (league?
+      '<div class="vh-stats"><button type="button" data-switch="players" aria-expanded="false"><b>–</b>Players</button>'+
+      '<button type="button" data-switch="teams" aria-expanded="false"><b>–</b>Teams</button>'+
+      '<button type="button" data-switch="upcoming"><b>–</b>Upcoming</button></div>'+
+      '<div hidden class="vh-followers">Players and teams registered for current and upcoming league events. Each GameTime ID counts once.</div>':
       '<div class="vh-stats"><button type="button" data-switch="players" aria-expanded="false"><b>–</b>Players following</button>'+
       '<button type="button" data-switch="teams" disabled><b>–</b>Teams here</button>'+
       '<button type="button" data-switch="upcoming" disabled><b>–</b>Upcoming</button></div>'+
-      '<div hidden class="vh-followers">Players who follow this venue on GameTime. Team affiliations are counted separately.</div>'+
+      '<div hidden class="vh-followers">Players who follow this venue on GameTime. Team affiliations are counted separately.</div>')+
       '<div class="vh-notice" role="status"></div>';
     compose.className='vh-compose';
     compose.hidden=true;
     compose.innerHTML='<button type="button" class="vh-prompt" data-write="post"><span class="vh-logo"></span><span></span></button>'+
-      '<div>'+['post','poll','event'].map(key=>'<button type="button" data-write="'+key+'">'+icon(key)+key[0].toUpperCase()+key.slice(1)+'</button>').join('')+'</div>';
+      '<div>'+(league?['post','event']:['post','poll','event']).map(key=>'<button type="button" data-write="'+key+'">'+icon(key)+key[0].toUpperCase()+key.slice(1)+'</button>').join('')+'</div>';
     const q=s=>banner.querySelector(s);
     const path=encodeURIComponent(fieldId);
     const images=banner.querySelectorAll('[data-photo]');
@@ -121,7 +126,7 @@
     const cover=q('.vh-cover'), notice=q('.vh-notice');
     const initials=name.trim().split(/\s+/).map(v=>v[0]).slice(0,2).join('').toUpperCase();
     q('h1 span').textContent=name;
-    compose.querySelector('.vh-prompt span:last-child').textContent='What’s happening at '+name+'?';
+    compose.querySelector('.vh-prompt span:last-child').textContent=(league?'Share an update from ':'What’s happening at ')+name+(league?'…':'?');
     let home, info={}, requestIndex=0, brandRevision=0;
     function logo(url){
       for(const slot of [q('.vh-logo'),compose.querySelector('.vh-logo')]){
@@ -135,7 +140,7 @@
       const src=info.coverUrl || info.defaultCover;
       cover.hidden=!src;
       if(src){cover.src=src;cover.classList.toggle('is-preset',!info.coverUrl)}
-      q('.vh-town').textContent=[info.city,info.state].filter(Boolean).join(', ');
+      q('.vh-town').textContent=league?'League':[info.city,info.state].filter(Boolean).join(', ');
       logo(info.logoUrl);
     }
     function stat(key,n,suffix=''){
@@ -148,9 +153,9 @@
         if(signal.aborted || turn!==requestIndex || notice.querySelector('button'))return;
         const retry=document.createElement('button');
         retry.type='button';retry.textContent='Retry';retry.onclick=load;
-        notice.replaceChildren('Some venue details are unavailable. ',retry);
+        notice.replaceChildren('Some page details are unavailable. ',retry);
       };
-      request('/api/game-time/field-community/'+path+'/activity?section=upcoming',signal).then(data=>{
+      if(!league)request('/api/game-time/field-community/'+path+'/activity?section=upcoming',signal).then(data=>{
         if(signal.aborted || turn!==requestIndex)return;
         if(!Array.isArray(data.upcoming) || data.unavailableSources?.length){failed();return}
         stat('upcoming',data.upcoming.length,data.upcoming.length===80?'+':'');
@@ -158,7 +163,7 @@
       try{
         const result=await request('/api/game-time/field-home/'+path,signal);
         if(signal.aborted || turn!==requestIndex)return;
-        if(result.id!==fieldId)throw Error('Venue changed.');
+        if(result.id!==fieldId || !!result.isLeague!==league)throw Error('Workspace changed.');
         info=before===brandRevision ? result : {...result,coverUrl:info.coverUrl,logoUrl:info.logoUrl};
         images.forEach(button=>button.disabled=false);
         paint();stat('players',info.players);stat('teams',info.teams);
@@ -171,7 +176,7 @@
       if(photo){
         photoEditor(photo,fieldId,signal,info.coverUrl,(result,removed)=>{
           brandRevision++;
-          if(photo==='logo')info.logoUrl=result.logoUrl+'?v='+encodeURIComponent(result.updatedAt);
+          if(photo==='logo')info.logoUrl=league?result.logoUrl:result.logoUrl+'?v='+encodeURIComponent(result.updatedAt);
           else info.coverUrl=result.coverUrl;
           paint();
           notice.textContent=removed?'Cover removed.':photo==='logo'?'Profile logo saved.':'Cover photo saved.';
@@ -180,9 +185,11 @@
         return;
       }
       const target=e.target.closest('[data-switch]'), action=target?.dataset.switch;
-      if(action==='players'){
+      if(league && action==='upcoming'){
+        home.querySelector('.vh-plan [data-route]:not([data-booking-request])')?.click();
+      }else if(action==='players' || (league && action==='teams')){
         const note=q('.vh-followers');note.hidden=!note.hidden;
-        target.setAttribute('aria-expanded',String(!note.hidden));
+        for(const button of banner.querySelectorAll('[aria-expanded]'))button.setAttribute('aria-expanded',String(!note.hidden));
       }else if(action){
         const tab=panel.querySelector('#gt-field-tab-'+action);
         if(tab?.getAttribute('aria-selected')==='true')panel.querySelector('#gt-field-tab-community')?.click();
@@ -201,6 +208,7 @@
       attach(node) {
         if(node===home)return;
         home=node;
+        if(league)stat('upcoming',node.dataset.upcomingCount===''?null:Number(node.dataset.upcomingCount));
         home.querySelector('.vh-back').onclick=()=>panel.querySelector('#gt-field-tab-community')?.click();
         node.querySelector('[data-home-banner]').append(banner);
         node.querySelector('[data-home-composer]').append(compose);
@@ -211,8 +219,9 @@
         const title=tab==='teams'?'Teams here':tab==='upcoming'?'Upcoming':'Community';
         if(heading.textContent!==title)heading.textContent=title;
         home.querySelector('.vh-back').hidden=!tab || tab==='community';
-        home.querySelector('.vh-community [data-route]').hidden=!!tab && tab!=='community';
         compose.hidden=!panel.querySelector('.gt-social-prompt');
+        if(league)return;
+        home.querySelector('.vh-community [data-route]').hidden=!!tab && tab!=='community';
         for(const name of ['teams','upcoming']){
           const button=q('[data-switch='+name+']');
           button.disabled=!tab;

@@ -1,4 +1,4 @@
-/* Scoped to venue Home so league management and Event Control keep their layout. */
+/* Shared Home styles stay scoped to the selected workspace. */
 .event-desk .event-desk-screen:has(.venue-home) {padding-top:4px;max-width:760px}
 .event-desk .event-desk-shell:has(.venue-home){background:#edf3f6}
 .venue-home {--vh-ink:#102738;--vh-sub:#486170;--vh-line:#d7e3e8;--vh-green:#296f39;--vh-lime:#b8f57b;color:var(--vh-ink);font:15px/1.42 -apple-system,BlinkMacSystemFont,"Segoe UI",system-ui,sans-serif;max-width:696px;margin:0 auto;container-type:inline-size}
@@ -103,7 +103,7 @@
 .venue-home .vh-alerts .fm-home-when strong {white-space:nowrap}
 .venue-home .vh-alerts .fm-home-when small {white-space:nowrap}
 .venue-home .vh-alerts button[data-booking-agreement] {padding-inline:14px}
-.venue-home .vh-tools a:after {content:'⤴';margin-left:5px;font-size:16px}
+.venue-home .vh-tools a:after {content:'↗︎';margin-left:5px;font-size:16px}
 .venue-home .vh-community button.vh-back {gap:6px;font-weight:680}
 .venue-home .fm-shared-feed .fm-poll-sheet {margin:auto;padding:0;width:min(96vw,500px);background:white;color:var(--vh-ink);border-radius:18px}
 .venue-home .fm-poll-sheet h3 {font:720 20px/1.2 system-ui;margin:6px 0 16px}
@@ -139,3 +139,22 @@
 .venue-home .gt-venue-event+.gt-venue-event {margin-top:8px}
 .venue-home .vh-alerts .fm-home-when small {display:inline-block}
 .venue-home .vh-picture button:disabled {cursor:default;opacity:.72}
+
+.venue-home[data-workspace-type=LEAGUE] .vh-stats {grid-template-columns:repeat(3,1fr)}
+.venue-home .vh-calendar {margin-top:10px;background:#fff;border-radius:15px;border:1px solid var(--vh-line);padding:0 12px}
+.venue-home .vh-calendar .vh-next {margin:0;display:flex;align-items:center;gap:12px;padding:10px 0;border-bottom:1px solid var(--vh-line)}
+.venue-home .vh-calendar .vh-next>span {font-size:12px;color:var(--vh-sub);white-space:nowrap}
+.venue-home .vh-calendar .fm-home-next {padding:0;margin:0;border:0;gap:10px;box-shadow:none;min-width:0}
+.venue-home .vh-calendar .fm-home-next>div:last-child {min-width:0;overflow-wrap:anywhere;font-size:14px}
+.venue-home .vh-calendar .fm-home-next small {font-size:12px}
+.venue-home .vh-calendar .fm-home-next>div:last-child small {display:inline;color:var(--vh-sub);font-weight:500}
+.venue-home .vh-calendar .fm-home-next>div:last-child strong {display:block}
+.venue-home .vh-calendar .fm-home-next>div:last-child small:last-child {color:var(--vh-green);font-weight:640}
+.venue-home .vh-calendar .fm-home-next>div:last-child small+small:before {content:' · '}
+.venue-home[data-workspace-type=LEAGUE] .vh-community {min-height:44px}
+.venue-home[data-workspace-type=LEAGUE] .vh-id h1 svg {display:none}
+.venue-home .vh-calendar .fm-home-tile {flex:none;width:44px;height:48px;display:grid;align-content:center}
+.venue-home .vh-calendar .fm-home-tile strong {font-size:18px}
+.venue-home .vh-plan {display:flex;gap:8px;justify-content:space-between;align-items:center;padding:5px 0}
+.venue-home .vh-plan button {min-width:0;width:auto;min-height:44px;background:transparent;color:var(--vh-green);padding:5px 3px;font-size:13px;font-weight:680;border:none}
+.venue-home .vh-plan .vh-date {background:var(--vh-lime);color:#142d23;border-radius:10px;padding:5px 12px}
