@@ -1,4 +1,4 @@
-import {agreementCalendarSessions, agreementForm, agreementStatus, agreementView} from './host-agreement.js';
+import {agreementCalendarSessions, agreementForm, agreementStatus, agreementView, roleDue} from './host-agreement.js';
 // Private venue and league calendars. All durable records come from the authorized workspace.
 const kinds = ['Private party','Open play','Team practice','Scrimmage','Tournament','Scenario day','Other'];
 const sports = ['Paintball','Airsoft','Mixed / other'];
@@ -26,7 +26,7 @@ const hint = (s, role='status') => '<p class="bk-hint" role="'+role+'">'+h(s)+'<
 
 export async function mountFieldBookings(root, request, preferences, getEvents, onSetup) {
   let scopes = [], current, bookings = [], customers = [], generation = 0;
-  let tab='Calendar', date=today(), filter='', editor=null, profile=null, busy=false, notice='';
+  let tab='Calendar', date=preferences.day || today(), filter='', editor=null, profile=null, busy=false, notice='';
   let requestKey='', signature='', sharing='';
   const endpoint = () => '/api/game-time/player/field-bookings?'+new URLSearchParams({type:current.type,id:current.id});
   const customer = id => customers.find(c=>c.id===id);
@@ -47,10 +47,18 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
   function requestRow(r,calendarView=false) {
     const when=calendarView?agreementCalendarSessions(r,date).join(' · '):dayLabel(r.date);
     const where=current.type==='FIELD'?r.leagueName:r.fieldName;
-    return '<button type="button" class="ha-row" data-crm="agreement" data-value="'+h(r.id)+'"><span><strong>'+h(r.title)+'</strong><small>'+h([where,when,r.area||'Whole venue'].join(' · '))+'</small><small>'+h(agreementStatus(r))+'</small></span><span aria-hidden="true">›</span></button>';
+    const review=roleDue(r)===current.type;
+    const action=review?(r.offer?'Review changes':'Review &amp; approve'):'View details';
+    return '<button type="button" class="ha-row" data-crm="agreement" data-value="'+h(r.id)+'"><span><strong>'+h(r.title)+'</strong><small>'+h([where,when,r.area||'Whole venue'].join(' · '))+'</small><small>'+h(agreementStatus(r))+'</small></span><span class="'+(review?'ha-review-link':'')+'">'+action+'</span></button>';
+  }
+  function calendarDecisions() {
+    const waiting=dateRequests.filter(r=>roleDue(r)===current.type).sort((a,b)=>a.date.localeCompare(b.date));
+    if(!waiting.length)return '';
+    return '<section class="bk-decisions"><h2>Needs your decision</h2>'+waiting.slice(0,3).map(r=>requestRow(r)).join('')+
+      (waiting.length>3?button('view-requests','View all '+waiting.length+' requests needing a decision'):'')+'</section>';
   }
   function requestList() {
-    const ordered=dateRequests.slice().sort((a,b)=>Number((b.due||'')===current.type)-Number((a.due||'')===current.type)||a.date.localeCompare(b.date));
+    const ordered=dateRequests.slice().sort((a,b)=>Number(roleDue(b)===current.type)-Number(roleDue(a)===current.type)||a.date.localeCompare(b.date));
     return '<h2>Host agreements</h2>'+(current.type==='LEAGUE'?button('ask-date','Request a field date','','primary'):'')+
       (ordered.map(r=>requestRow(r)).join('')||hint(current.type==='FIELD'?'League requests for your venue will appear here.':'No dates requested yet.'));
   }
@@ -177,12 +185,81 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
     return '<details><summary>Public schedule</summary>'+hint('Only confirmed or checked-in bookings with a public label appear here.')+
       (sharing ? field('Share this link',input('calendarUrl','url',url,'readonly'))+'<a href="'+h(url)+'" target="_blank" rel="noopener noreferrer">Open public schedule</a> '+button('sharing','Turn off sharing','off') : button('sharing','Create public link','on'))+'</details>';
   }
+  // The combined calendar is read-only. Selecting a row first reloads the
+  // owning page, so mutations always use its scoped endpoint and fresh data.
+  let overview=null;
+  const scopeChoices=selected=>field('Page','<select name="scope"><option value="all">All pages</option>'+
+    scopes.map((s,i)=>'<option value="'+i+'"'+(s===selected?' selected':'')+'>'+h(s.name)+' · '+(s.type==='FIELD'?'Venue':'League')+'</option>').join('')+'</select>');
+  async function loadOverview(){
+    const seq=++generation;
+    ++dateEpoch;
+    current=null;overview=null;detail=null;profile=null;editor=null;tab='Calendar';notice='';filter='';
+    dateRequests=[];bookings=[];customers=[];
+    root.innerHTML=hint('Loading calendar…');
+    const result=scopes.map(()=>({bookings:[],requests:[]}));
+    let cursor=0;
+    async function worker(){
+      while(cursor<scopes.length && seq===generation && root.isConnected){
+        const i=cursor++, scope=scopes[i], out=result[i];
+        let after='';
+        const seen=new Set();
+        try {
+          do {
+            const page=await request('/api/game-time/player/field-bookings?'+new URLSearchParams({type:scope.type,id:scope.id,after}));
+            if(seq!==generation||!root.isConnected)return;
+            if(!after)out.requests=page.dateRequests||[];
+            out.bookings.push(...page.bookings);
+            after=page.next;
+            if(after&&seen.has(after))throw Error('Incomplete calendar');
+            seen.add(after);
+          }while(after);
+        }catch{out.failed=true;}
+      }
+    }
+    await Promise.all(Array.from({length:Math.min(3,scopes.length)},worker));
+    if(seq!==generation||!root.isConnected)return;
+    overview=result;renderOverview();
+  }
+  function renderOverview(){
+    const agenda=[], decisions=[], seen=new Set(), linked=new Set();
+    const link=(label,desc,i,kind,id)=>'<button type="button" class="bk-row" data-crm="from-page" data-value="'+i+'" data-kind="'+kind+'" data-id="'+h(id)+'"><span><strong>'+h(label)+'</strong><small>'+h(scopes[i].name+' · '+desc)+'</small></span></button>';
+    overview.forEach((out,i)=>{
+      for(const r of out.requests){
+        if(roleDue(r)===scopes[i].type)decisions.push(link(r.title,dayLabel(r.date)+' · Review',i,'agreement',r.id));
+        if(seen.has(r.id))continue;
+        const sessions=agreementCalendarSessions(r,date);
+        if(sessions.length){
+          seen.add(r.id);if(r.eventId)linked.add(r.eventId);
+          agenda.push(link(r.title,sessions.join(' · '),i,'agreement',r.id));
+        }
+      }
+      for(const b of out.bookings.filter(b=>b.date===date&&!['Cancelled','Hold expired'].includes(activeStatus(b))).sort(visits)){
+        agenda.push(link(b.title,clock(b.start)+' · '+activeStatus(b),i,'booking',b.id));
+      }
+    });
+    const upcoming=getEvents().filter(e=>e.day&&!/cancel|deleted/i.test(e.status||''));
+    for(const e of upcoming)if(!linked.has(e.id)&&e.day<=date&&(e.endDate||e.day)>=date){
+      agenda.push('<button type="button" class="bk-row" data-route="all-events"><span><strong>'+h(e.name)+'</strong><small>'+h([e.venue,e.time,'Event'].filter(Boolean).join(' · '))+'</small></span></button>');
+    }
+    let week='';
+    const first=shift(date,-((new Date(date+'T12:00').getDay()+6)%7));
+    for(let i=0;i<7;i++){
+      const d=shift(first,i);
+      const any=overview.some(o=>o.bookings.some(b=>b.date===d&&!['Cancelled','Hold expired'].includes(activeStatus(b)))||o.requests.some(r=>agreementCalendarSessions(r,d).length))||upcoming.some(e=>e.day<=d&&(e.endDate||e.day)>=d);
+      week+='<button type="button" data-crm="day" data-value="'+d+'" aria-label="'+h(dayLabel(d)+(any?', scheduled activity':''))+'" aria-pressed="'+(date===d)+'"><small>'+h(dayLabel(d,{weekday:'narrow'}))+'</small><b>'+Number(d.slice(-2))+'</b><i'+(any?' class="bk-dot"':'')+'></i></button>';
+    }
+    root.innerHTML='<div class="bk-head"><div><h1>Calendar</h1>'+scopeChoices(null)+'</div>'+button('choose-owner','New booking','','primary')+'</div>'+
+      (overview.some(x=>x.failed)?hint('Some calendars could not load. Refresh to retry.','alert'):'')+
+      (decisions.length?'<section class="bk-decisions"><h2>Needs your decision</h2>'+decisions.join('')+'</section>':'')+
+      '<div class="bk-week-nav">'+button('week','‹ Previous','-7')+field('Jump to date',input('day','date',date,'required'))+button('week','Next ›','7')+'</div><div class="bk-week">'+week+'</div><div class="bk-section"><h2>'+h(dayLabel(date))+'</h2>'+button('day','Today',today())+'</div>'+
+      (agenda.join('')||hint('No bookings or events scheduled for this day.'))+'<div class="bk-footer">'+button('all','Refresh calendar')+'</div>';
+  }
   function list() {
     const n=bookings.filter(due).length;
-    const scopeControl=scopes.length>1 ? field('Workspace','<select name="scope">'+scopes.map((s,i)=>'<option value="'+i+'"'+(s===current?' selected':'')+'>'+h(s.name)+' · '+(s.type==='FIELD'?'Venue':'League')+'</option>').join('')+'</select>') : '<span class="bk-workspace">'+h(current.name)+'</span>';
+    const scopeControl=scopes.length>1 ? scopeChoices(current) : '<strong>'+h(current.name)+'</strong>';
     root.innerHTML='<div class="bk-head"><div>'+scopeControl+'<h1>Bookings</h1></div>'+button('new','New booking','','primary')+'</div>'+
       '<nav class="bk-tabs" aria-label="Booking views">'+['Calendar','Follow-ups','Customers'].map(t=>'<button type="button" data-crm="tab" data-value="'+t+'" aria-pressed="'+(t===tab)+'">'+t+(t==='Follow-ups'&&n?' ('+n+')':'')+'</button>').join('')+'</nav>'+
-      (notice?hint(notice):'')+(tab==='Calendar'?'<div class="bk-section">'+button('view-requests','Date requests'+(dateRequests.some(r=>r.status==='Pending')?' ('+dateRequests.filter(r=>r.status==='Pending').length+')':''))+(current.type==='LEAGUE'?button('ask-date','Request a field date'):'')+'</div>'+calendar():tab==='Date requests'?requestList():tab==='Follow-ups'?followups():'<div class="bk-section"><h2>Customers</h2>'+button('add-person','Add customer')+'</div>'+field('Find a customer',input('search','search',filter,'placeholder="Name, phone or email"'))+'<div data-people>'+peopleResults()+'</div>')+
+      (notice?hint(notice):'')+(tab==='Calendar'?calendarDecisions()+'<div class="bk-section">'+button('view-requests','Date requests'+(dateRequests.some(r=>r.status==='Pending')?' ('+dateRequests.filter(r=>r.status==='Pending').length+')':''))+(current.type==='LEAGUE'?button('ask-date','Request a field date'):'')+'</div>'+calendar():tab==='Date requests'?requestList():tab==='Follow-ups'?followups():'<div class="bk-section"><h2>Customers</h2>'+button('add-person','Add customer')+'</div>'+field('Find a customer',input('search','search',filter,'placeholder="Name, phone or email"'))+'<div data-people>'+peopleResults()+'</div>')+
       '<div class="bk-footer">'+button('refresh','Refresh bookings')+'</div>'+(tab==='Calendar'?shareControls():'');
   }
   function customerDetail(c) {
@@ -233,7 +310,7 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
     f.querySelector('[data-balance]').textContent='Remaining balance · '+money(Math.round(100*Number(el.total.value))-Math.round(100*Number(el.deposit.value)));
   }
   async function reload() {
-    const destination=current.type==='FIELD'?'field-hub':'event-library';
+    const destination='field-bookings';
     const shell=root.closest('.event-desk-shell');
     shell?.querySelectorAll('.desk-desktop-nav [data-route],.desk-bottom-nav [data-route]').forEach(link=>{
       const active=link.dataset.route===destination;
@@ -255,7 +332,7 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
       if (root.isConnected && seq===generation) root.innerHTML=hint(e.message || 'Could not load bookings.','alert')+button('refresh','Try again');
     }
   }
-  function render() { if (profile && customer(profile)) customerDetail(customer(profile)); else list(); }
+  function render() { if(overview)return renderOverview(); if (profile && customer(profile)) customerDetail(customer(profile)); else list(); }
   async function loadScopes() {
     try {
       const hub=await request('/api/game-time/player/organizers');
@@ -266,6 +343,7 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
         root.innerHTML=hint('Your workspace access changed.')+'<button data-route="command-home">Return Home</button>';return;
       }
       if (!current) { root.innerHTML='<h1>Bookings</h1>'+hint('Choose a verified venue or create your league to start taking bookings.')+'<button type="button" data-route="field-hub">Venues</button> <button type="button" data-route="event-library">Leagues</button>';return; }
+      if(preferences.all && scopes.length>1)return loadOverview();
       await reload();
       if(preferences.agreement && root.isConnected)await openAgreement(preferences.agreement);
       else if(preferences.newRequest && root.isConnected && current.type==="LEAGUE")await requestForm();
@@ -280,6 +358,21 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
     const target=e.target.closest('[data-crm]');
     if (!target || busy) return;
     const {crm:act,value}=target.dataset;
+    if(act==='all'){void loadOverview();return;}
+    if(act==='choose-owner'){
+      root.innerHTML='<h2>Which page is this booking for?</h2>'+scopes.map((s,i)=>button('from-page',s.name+' · '+(s.type==='FIELD'?'Venue':'League'),String(i))).join('')+button('back','Cancel');
+      return;
+    }
+    if(act==='from-page'&&overview){
+      overview=null;current=scopes[Number(value)];
+      const {kind,id}=target.dataset;
+      void reload().then(()=>{
+        if(!root.isConnected||current!==scopes[Number(value)]||!root.querySelector('.bk-tabs'))return;
+        if(kind==='agreement')void openAgreement(id);
+        else if(!kind)bookingEditor();
+        else if(findBooking(id))bookingEditor(findBooking(id));
+      });return;
+    }
     if(act==='ask-date'){void requestForm(value);return;}
     if(act==='agreement'){prepare=false;void openAgreement(value);return;}
     if(act==='view-requests'){leaveAgreement();return;}
@@ -319,7 +412,7 @@ export async function mountFieldBookings(root, request, preferences, getEvents, 
   root.addEventListener('change',e=>{
     if (busy) { if(e.target.name==='scope') e.target.value=String(scopes.indexOf(current)); return; }
     if(e.target.name==='eventId'&&e.target.closest('[data-host-form]')){drawProposal(e.target.value);return;}
-    if (e.target.name==='scope') { current=scopes[Number(e.target.value)];tab='Calendar';filter=notice='';void reload();return; }
+    if (e.target.name==='scope') { if(e.target.value==='all'){void loadOverview();return;}overview=null;current=scopes[Number(e.target.value)];tab='Calendar';filter=notice='';void reload();return; }
     if (e.target.name==='day' && e.target.value) { date=e.target.value;render();return; }
     syncForm();
   });

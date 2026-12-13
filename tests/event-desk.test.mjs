@@ -32,9 +32,12 @@ test("Event Desk filters actual public listings and keeps account collections na
   doc.querySelector('[data-route="event-library"]').click(); await settle();
   assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Leagues");
   assert.deepEqual(visibleIds(doc).sort(), []);
-  doc.querySelector('[data-route="match-control"]').click(); await settle();
+  doc.querySelector('.op-header [data-op="menu"]').click();
+  doc.querySelector('.op-drawer [data-route="match-control"]').click(); await settle();
   assert.ok(!visibleIds(doc).includes("ready-match"));assert.ok(doc.querySelector('[data-event-id="local-cup"]'));
-  assert.equal(doc.querySelector('[aria-current="page"]').dataset.route, "match-control");
+  assert.equal(h.api.state.route, "match-control");
+  assert.equal(doc.querySelector(".desk-page-heading h1").textContent, "Event Control");
+  assert.equal(doc.querySelector(".op-panel").open, false);
   assert.ok(h.requests.every(request => request.method === "GET"));
   assert.deepEqual(h.errors, []);
 });

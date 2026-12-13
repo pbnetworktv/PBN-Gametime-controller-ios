@@ -16,7 +16,7 @@ const button = (action, label, style = '') =>
   '<button type="button" class="ha-btn ' + style + '" data-host="' + action + '">' + escape(label) + '</button>';
 const group = (label, value) => '<div><dt>' + escape(label) + '</dt><dd>' + escape(value) + '</dd></div>';
 const facts = (items) => '<dl class="ha-facts">' + items.map(([k, v]) => group(k, v)).join('') + '</dl>';
-const roleDue = (r) => r.due || (r.status === 'Pending' ? 'FIELD' : null);
+export const roleDue = (r) => r.due || (r.status === 'Pending' ? 'FIELD' : null);
 export function agreementStatus(r) {
   const due = roleDue(r);
   if (due === 'LEAGUE') return 'League reviewing changes';
@@ -193,7 +193,7 @@ export function agreementView({ agreement: r, brand = {}, readiness = {} }, role
       '</p></section>';
   if (mine)
     actions =
-      button('accept', r.offer ? 'Accept changes' : 'Approve', 'ha-primary') +
+      button('accept', r.offer ? 'Accept changes' : 'Approve request', 'ha-primary') +
       button('revise', r.offer ? 'Revise proposal' : 'Suggest changes') +
       button('decline', approved ? 'Decline changes' : 'Decline', 'ha-text');
   else if (approved && !r.offer)
@@ -228,9 +228,11 @@ export function agreementView({ agreement: r, brand = {}, readiness = {} }, role
     (approved && r.offer
       ? '<p class="ha-retained">The current reservation stays in place while these changes are reviewed.</p>'
       : '') +
-    (approved && !r.offer ? '<div class="ha-actions">' + actions + '</div>' : '') +
+    (!r.offer && actions ? '<div class="ha-actions">' + actions + '</div>' : '') +
+    (!r.offer ? '<p role="alert" data-error></p>' : '') +
     body +
-    (!approved || r.offer ? '<div class="ha-actions">' + actions + '</div>' : '') +
+    (r.offer && actions ? '<div class="ha-actions">' + actions + '</div>' : '') +
+    (r.offer ? '<p role="alert" data-error></p>' : '') +
     (!r.offer
       ? '<details class="ha-disclosure"><summary>Agreement terms</summary>' + facts(allTerms(r)) + '</details>'
       : '') +
@@ -244,7 +246,7 @@ export function agreementView({ agreement: r, brand = {}, readiness = {} }, role
       ? button('cancel', approved ? 'Cancel reservation' : 'Withdraw request', 'ha-text')
       : '') +
     button('refresh', 'Refresh', 'ha-text') +
-    '</div><p role="alert" data-error></p></article>'
+    '</div></article>'
   );
 }
 const field = (name, label, type, value, attrs = '') =>
