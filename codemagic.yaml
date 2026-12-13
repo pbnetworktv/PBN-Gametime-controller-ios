@@ -40,19 +40,19 @@ workflows:
       - name: Run controller tests
         script: npm test
 
+      # Generate the Podfile before www exists so the first sync uses our pins.
+      - name: Generate native iOS project
+        script: |
+          set -e
+          npx cap add ios --packagemanager CocoaPods
+          node scripts/configure-pods.mjs
+          bash scripts/configure-ios.sh
+
       - name: Build web application
         script: npm run build
 
-      - name: Generate native iOS project
-        script: |
-          npx cap add ios --packagemanager CocoaPods
-          bash scripts/configure-ios.sh
-          npx cap sync ios
-
       - name: Install iOS dependencies
-        script: |
-          cd ios/App
-          pod install
+        script: npx cap sync ios
 
       - name: Apply App Store signing profile
         script: xcode-project use-profiles
