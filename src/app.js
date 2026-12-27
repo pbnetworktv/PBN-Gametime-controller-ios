@@ -2286,6 +2286,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       selectedType: kind,
       selectedTeam: pointSelection?.side || null,
       baseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED"].includes(c.phase),
+      gameEditable: gameClockEditable(c),
       pauseEnabled: !locked && ["POINT_LIVE", "GAME_PAUSED", "BREAK_RUNNING", "BREAK_PAUSED"].includes(c.phase),
       paused: c.phase === "GAME_PAUSED" || c.phase === "BREAK_PAUSED",
       scoreEnabled,
@@ -3149,6 +3150,65 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     logAction("UNDO");
     renderController();
   }
+  function gameClockEditable(c) {
+    return Boolean(c?.activeMatch && !c.activeMatch.complete && !c.activeAnchor &&
+      (c.phase === "GAME_PAUSED" || c.phase === "BREAK_PAUSED") &&
+      ((c.matchTerms || state.event?.matchTerms)?.mode !== "RACE_TO" || c.regulationClock) &&
+      !c.pointDraftError && !controllerEditingLocked());
+  }
+  function showGameClockPicker() {
+    const current = state.controller;
+    if (!gameClockEditable(current) || modal.open) return;
+    const eventId = state.activeEventId, matchId = current.activeMatch.id;
+    const previousMs = current.gameMs, phase = current.phase;
+    const [minutes, seconds] = formatMs(previousMs).split(":");
+    modalBody.innerHTML = `<h2>Set game time</h2>
+      <p>Only the active game changes. The clock stays paused.</p>
+      <div id="gameTimeFields" style="display:grid;grid-template-columns:1fr auto 1fr;align-items:end;gap:10px">
+        <label class="field" style="min-width:0;margin:0">Minutes<input id="gameMinutes" inputmode="numeric" enterkeyhint="next" autocomplete="off" style="width:100%;font-size:28px;text-align:center" value="${minutes}"></label>
+        <span aria-hidden="true" style="font-size:28px;padding-bottom:10px">:</span>
+        <label class="field" style="min-width:0;margin:0">Seconds<input id="gameSeconds" inputmode="numeric" enterkeyhint="done" autocomplete="off" style="width:100%;font-size:28px;text-align:center" value="${seconds}"></label>
+      </div>
+      <p role="alert" id="gameTimeError" style="color:#ffbaa9"></p>
+      <button type="button" class="primary" id="saveGameTime" style="width:100%">Set game time</button>`;
+    const min = $("#gameMinutes"), sec = $("#gameSeconds"), error = $("#gameTimeError");
+    function applyTime() {
+      const c = state.controller;
+      if (!modal.open || !min.isConnected) return;
+      if (!gameClockEditable(c) || state.activeEventId !== eventId || c.activeMatch.id !== matchId ||
+          c.phase !== phase || c.gameMs !== previousMs) {
+        modal.close();
+        return toast("The match changed. Check the clock before editing again.");
+      }
+      if (!/^\d{1,3}$/.test(min.value) || !/^[0-5]?\d$/.test(sec.value)) {
+        error.textContent = "Enter whole minutes and seconds from 0 to 59.";
+        return;
+      }
+      const ms = (Number(min.value) * 60 + Number(sec.value)) * 1000;
+      if (ms > 43200000) {
+        error.textContent = "Game time cannot exceed 720 minutes.";
+        return;
+      }
+      modal.close();
+      if (ms === previousMs) return;
+      snapshotController();
+      c.gameMs = ms;
+      c.activeMatch.gameMs = ms;
+      logAction("GAME_CLOCK_ADJUSTED", {matchId, previousMs, ms, phase});
+      renderController();
+    }
+    $("#saveGameTime").onclick = applyTime;
+    $("#gameTimeFields").onkeydown = event => {
+      if (event.key !== "Enter") return;
+      event.preventDefault();
+      if (event.target === min) sec.focus();
+      else applyTime();
+    };
+    min.onfocus = () => min.select();
+    sec.onfocus = () => sec.select();
+    modal.showModal();
+    min.focus();
+  }
   function showClockPicker() {
     clockPickerMode = "jump";
     renderClockPicker();
@@ -3951,6 +4011,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       renderController();
       queueControllerSync();
     } else if (action === "undo" && !state.event?.coinResult && !coinConfirming) undo();
+    else if (action === "set-game-time") showGameClockPicker();
     else if (action === "set-break" && !state.event?.coinResult && !coinConfirming && !(state.event?.coinChallenge && state.controller.phase === "MATCH_COMPLETE")) showClockPicker();
     else if (action === "set-default-mode") {
       clockPickerMode = "default";

@@ -92,8 +92,8 @@ export function renderControllerView(view) {
   <section class="arena-active" aria-label="${escape(active.label || "Game 1")}, active">
     <div class="arena-active-heading"><h2>${escape(active.label || "Game 1")}</h2><span>${view.settled ? "Final" : "Active"}</span></div>
     <div class="arena-scoreboard${view.sideSwapFading ? " is-swapping" : ""}">${teamMarkup("left", active, view)}<div class="arena-clock-stack">
-      <span class="arena-clock-label">Game time</span>
-      <strong id="gameClock" class="arena-game-clock${active.gameClock==="Untimed" ? " untimed" : ""}">${escape(active.gameClock)}</strong>
+      <span class="arena-clock-label">${view.gameEditable ? "Edit game time" : "Game time"}</span>
+      ${view.gameEditable ? `<button type="button" id="gameClock" class="arena-game-clock" data-action="set-game-time" style="min-height:44px;border-color:var(--lime);color:var(--lime)" aria-label="Edit game time, ${escape(active.gameClock)}">${escape(active.gameClock)}</button>` : `<strong id="gameClock" class="arena-game-clock${active.gameClock==="Untimed" ? " untimed" : ""}">${escape(active.gameClock)}</strong>`}
       <div class="arena-break-stack"><span>${["POINT_LIVE","GAME_PAUSED","POINT_STOPPED_WAITING_DECISION"].includes(view.phase) ? "Next break" : "Break"}</span><button type="button" id="breakClock" class="arena-break-clock${view.breakWarning ? " warning" : ""}" data-action="set-break" aria-label="Set break clock, ${escape(active.breakClock)}"${disabled(breakEditable)}>${escape(active.breakClock)}</button></div>
       ${active.raceTo ? `<small class="arena-race">Race to ${escape(active.raceTo)}</small>` : ""}
     </div>
