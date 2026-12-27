@@ -270,22 +270,27 @@ test('three announcement beeps finish before the next voice and cancellation sto
   assert.equal(await cancelled, false); assert.equal(h.pending.size, 0);
 });
 
-test("official countdown recordings play alongside the field buzzer without browser speech", async () => {
-  const h = webHarness();
-  const audio = createControllerAudio(h.options);
-  for (const seconds of [30, 20, 10]) {
-    const voice = audio.say(seconds + " seconds", {interrupt: false});
-    assert.equal(h.players[0].src, "./audio/break-time-00" + seconds + ".mp3");
-    if (seconds === 10) {
-      const cue = audio.playCue("field-reference-beep");
-      assert.equal(h.players[1].src, "./audio/field-reference-beep.mp3");
-      h.players[1].end();
-      await cue;
-    }
-    h.players[0].end();
-    assert.equal(await voice, true);
+test('native countdown uses speech and never replays a cancelled call',async()=>{
+  const h=nativeHarness(), audio=createControllerAudio({native:h.native});
+  for (const seconds of [30,20,10]) {
+    const result=audio.say(seconds+' seconds',{interrupt:false});
+    assert.equal(h.pending.get('speech').options.text,seconds+' seconds');
+    assert.equal(h.pending.has('voice'),false);
+    h.finish('speech');assert.equal(await result,true);
   }
-  assert.deepEqual(h.spoken, []);
+  const result=audio.say('10 seconds',{interrupt:false});
+  await audio.stop();assert.equal(await result,false);
+  assert.equal(h.calls.filter(c=>c.method==='play').length,0);
+});
+test('browser countdown selects Samantha and leaves the buzzer independent',async()=>{
+  const h=webHarness();
+  h.options.speech.getVoices=()=>[{lang:'en-US',name:'Alex'},{lang:'en-US',name:'Samantha'}];
+  const audio=createControllerAudio(h.options);
+  const result=audio.say('10 seconds',{interrupt:false});
+  assert.equal(h.spoken[0].voice.name,'Samantha');
+  const beep=audio.playCue('field-reference-beep');
+  h.players.at(-1).end();await beep;
+  h.endSpeech();assert.equal(await result,true);
 });
 
 test('PA failures identify the missed voice or the following beep and ignore intentional stops', async () => {
@@ -321,10 +326,10 @@ test('preparation decodes upcoming official calls before playback and retries a 
   await audio.prepare();
   assert.equal(new Set(seen).size,Object.keys(VOICE_ASSETS).length+1);
   const first=audio.say('10 seconds');
-  await settle();node.onended();assert.equal(await first,true);
+  h.endSpeech('synthesis-failed');await settle();node.onended();assert.equal(await first,true);
   assert.equal(seen.filter(x=>x.endsWith('0010.mp3')).length,1);
   const next=audio.say('30 seconds');
-  await settle();node.onended();assert.equal(await next,true);
+  h.endSpeech('synthesis-failed');await settle();node.onended();assert.equal(await next,true);
   assert.equal(seen.filter(x=>x.endsWith('0030.mp3')).length,2);
   assert.deepEqual(errors,[]);
 });

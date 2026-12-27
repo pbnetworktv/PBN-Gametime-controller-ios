@@ -210,6 +210,10 @@ export function createControllerAudio({
         if (error) reject(error); else resolve();
       };
       utterance.lang = "en-US";
+      const voices = (speech.getVoices?.() || []).filter(v => /^en[-_]US$/i.test(v.lang));
+      const female = voices.find(v => /\bSamantha\b/i.test(v.name)) ||
+        voices.find(v => /\b(Ava|Allison|Susan|Joelle|Zira|Aria|Jenny|Female)\b/i.test(v.name));
+      if (female) utterance.voice = female;
       utterance.rate = .86;
       utterance.volume = venuePreferences().announcement;
       utterance.onend = () => finish();
@@ -228,6 +232,13 @@ export function createControllerAudio({
     const text = job.text;
     const asset = VOICE_ASSETS[voiceKey(text)];
     if (!asset) return synthesize(text);
+    // Keep the voice call independent of the 9-to-1 cue channel.
+    if (/^(10|20|30) seconds$/.test(voiceKey(text))) {
+      return synthesize(text).catch(error => {
+        if (active !== job || isAudioCancellation(error)) throw error;
+        return native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 8000);
+      });
+    }
     const playback = native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 8000);
     return Promise.resolve(playback).catch(error => {
       if (active !== job || isAudioCancellation(error)) throw error;
