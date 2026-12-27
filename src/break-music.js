@@ -20,7 +20,8 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     if (playing !== value) { playing = value; onActive(value); }
   }
   function fadeFraction() {
-    return Math.min(1, Math.max(0, (remaining - 10000) / 5000));
+    // Equal gain steps sound almost flat until the last second.
+    return Math.min(1, Math.max(0, (remaining - 10000) / 5000)) ** 2;
   }
   function mix() {
     const level = volume * (calls ? 0.16 : 1);
@@ -33,14 +34,18 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     const end = now + (remaining - 10000) / 1000;
     // Let the audio clock finish the fade even between UI ticks. Re-anchor on
     // a timeout, pause, clock edit or a resumed audio context.
-    if (running && fadeDeadline != null && Math.abs(end - fadeDeadline) < 0.08) return;
+    if (running && fadeDeadline != null && Math.abs(end - fadeDeadline) < 0.04) return;
     const param = fadeGain.gain;
     param.cancelScheduledValues(now);
     param.setValueAtTime(fadeFraction(), now);
     fadeDeadline = running ? end : null;
     if (!running || end <= now) return;
     if (end - 5 > now) param.setValueAtTime(1, end - 5);
-    param.linearRampToValueAtTime(0, end);
+    // Keep the ramp on the audio clock, even during a slow render or save.
+    for (let step = 19; step >= 0; --step) {
+      const at = end - step * .25;
+      if (at > now) param.linearRampToValueAtTime((step / 20) ** 2, at);
+    }
   }
   function pauseCurrent() {
     if (!current?.started) return;
@@ -152,8 +157,8 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     if (audio.src === quiet) { audio.pause(); audio.removeAttribute('src'); audio.load(); }
     // Decode the catalog's audio-only rendition into the PA graph. Native HLS
     // can render on a separate output on iPhone and bypass a GainNode.
-    const mux = /^https:\/\/stream\.mux\.com\/([A-Za-z0-9]+)\.m3u8$/i.exec(track.playbackUrl);
-    const direct = mux ? 'https://stream.mux.com/' + mux[1] + '/audio.m4a' :
+    const mux = /^https:\/\/stream\.mux\.com\/([A-Za-z0-9]+)\.m3u8(?:\?[^#]*)?$/i.exec(track.playbackUrl);
+    const direct = mux ? 'https://stream.mux.com/' + mux[1] + '/audio.m4a' + new URL(track.playbackUrl).search :
       (/\.m3u8(?:\?|$)/i.test(track.playbackUrl) ? null : track.playbackUrl);
     let mediaUrl = track.playbackUrl;
     if (gain && direct && typeof context.decodeAudioData === 'function') {
@@ -208,7 +213,9 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
         source.connect(gain);
       }
       if (Hls?.isSupported()) {
-        player = new Hls();
+        // Safari ManagedMediaSource requires remote playback to be disabled.
+        if (window.ManagedMediaSource) audio.disableRemotePlayback = true;
+        player = new Hls({preferManagedMediaSource: true});
         player.on(Hls.Events.ERROR, (_,error) => { if (error.fatal) failedPlayback(token); });
         player.attachMedia(audio);
         player.loadSource(mediaUrl);

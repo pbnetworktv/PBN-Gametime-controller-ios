@@ -30,7 +30,7 @@ test('winner clips yield to the field rotation and clock edits preserve the curr
     assert.equal(media.src,'win.mp3');
     media.onloadedmetadata(); assert.equal(media.currentTime,12);
     const before = plays.length;
-    tick('BREAK_RUNNING',14000); assert.equal(media.volume,0.8);
+    tick('BREAK_RUNNING',14000); assert.ok(Math.abs(media.volume-.64)<1e-6);
     let announce; music.during(new Promise(resolve => {announce=resolve;}));
     tick('BREAK_RUNNING',74000); assert.equal(media.volume,0.16);
     announce(); await finishLoad(); assert.equal(media.volume,1);
@@ -97,11 +97,11 @@ test('a browser advertising native HLS uses Media Source for the PA fade and res
     sync(20000); music.unlock(); await new Promise(resolve=>setImmediate(resolve));
     assert.deepEqual(attached,[media]);
     const fade=gains[1];
-    assert.deepEqual(fade.slice(-2),[['set',1,15],['ramp',0,20]]);
+    assert.deepEqual([fade.at(-21),fade.at(-11),fade.at(-1)],[['set',1,15],['ramp',.25,17.5],['ramp',0,20]]);
     const scheduled=fade.length;
     context.currentTime=17;sync(13000);assert.equal(fade.length,scheduled);
     sync(73000);
-    assert.deepEqual(fade.slice(-2),[['set',1,75],['ramp',0,80]]);
+    assert.deepEqual([fade.at(-21),fade.at(-11),fade.at(-1)],[['set',1,75],['ramp',.25,77.5],['ramp',0,80]]);
     assert.equal(attached.length,1);
   } finally {music.dispose();Object.assign(globalThis,previous);}
 });
@@ -179,7 +179,7 @@ test('a captain timeout during the fade keeps the decoded song advancing underne
   music.during(new Promise(resolve => {finishVoice=resolve;}));tick(73000);
   assert.deepEqual(starts,[0]);assert.deepEqual(stops,[]);
   assert.equal(gains[0].at(-1),.16);
-  assert.deepEqual(gains[1].slice(-2),[[1,65],[0,70]]);
+  assert.deepEqual([gains[1].at(-21),gains[1].at(-1)],[[1,65],[0,70]]);
   finishVoice();await new Promise(resolve => setImmediate(resolve));
   assert.equal(gains[0].at(-1),1);
   context.currentTime=70;tick(10000);assert.deepEqual(stops,[70]);

@@ -2572,22 +2572,30 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
   function anchoredRemaining(anchor) {
     return Math.max(0, anchor.startingMs - (Date.now() - anchor.startedAt));
   }
-  let lastMusicTick = 0;
+  let lastMusicTick = 0, lastTimeoutClock;
   function updateClocks() {
-    if (Date.now() - lastMusicTick >= 200) { lastMusicTick = Date.now(); syncBreakMusic(); }
+    const anchor = state.controller?.activeAnchor;
+    const breakLeft = anchor?.kind === "break" ? anchoredRemaining(anchor) : Infinity;
+    if (Date.now() - lastMusicTick >= (breakLeft <= 15000 && breakLeft > 10000 ? 50 : 200)
+        || (breakLeft <= 10000 && state.controller.breakMs > 10000)) {
+      lastMusicTick = Date.now(); syncBreakMusic();
+    }
     if(state.event?.privateShowcase&&state.event?.showcaseMode==='GAMETIME')return;
     const c = state.controller;
     if (!c.activeAnchor) return;
     const remaining = anchoredRemaining(c.activeAnchor);
     if (c.activeAnchor.kind === "break") {
+      const priorBreak = c.breakMs;
       c.breakMs = remaining;
       const el = $("#breakClock");
       if (el) {
-        el.textContent = formatMs(remaining);
+        const value = formatMs(remaining);
+        if (el.textContent !== value) el.textContent = value;
         el.classList.toggle("warning", isFinalBreakCountdown(remaining));
       }
-      if (remaining < 10000) {
+      if (remaining < 10000 && (priorBreak >= 10000 || el !== lastTimeoutClock)) {
         document.querySelectorAll('[data-action="team-timeout"]:not(:disabled)').forEach(button => { button.disabled = true; });
+        lastTimeoutClock = el;
       }
       announceCountdown(remaining);
       if (remaining <= 0) {
@@ -2609,7 +2617,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       c.gameMs = remaining;
       c.activeMatch.gameMs = remaining;
       const el = $("#gameClock");
-      if (el && (state.event?.matchTerms?.mode !== "RACE_TO" || c.regulationClock)) el.textContent = formatMs(remaining);
+      if (el && (state.event?.matchTerms?.mode !== "RACE_TO" || c.regulationClock)) { const value = formatMs(remaining); if (el.textContent !== value) el.textContent = value; }
       if (remaining <= 0 && state.event?.matchTerms?.mode !== "RACE_TO") {
         stopControllerAudio();
         snapshotController();
@@ -2622,6 +2630,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
         renderController();
       }
     }
+    // The running anchor is persisted on start and every clock edit.
+    // Avoid serializing the full tournament during the fade and countdown.
+    if (c.activeAnchor?.kind === "break" && c.breakMs <= 15000) return;
     if (Date.now() - lastClockPersist >= 1e3) {
       lastClockPersist = Date.now();
       save();
@@ -2632,10 +2643,9 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if ([30, 20, 10].includes(seconds) && state.controller.lastAnnouncement !== seconds) {
       state.controller.lastAnnouncement = seconds;
       speak(`${seconds} seconds`, { interrupt: false });
-      if (seconds === 10) playCountdownCue();
       return;
     }
-    if (seconds > 0 && seconds <= 10 && state.controller.lastAnnouncement !== seconds) {
+    if (seconds > 0 && seconds <= 9 && state.controller.lastAnnouncement !== seconds) {
       state.controller.lastAnnouncement = seconds;
       playCountdownCue();
     }
@@ -3059,7 +3069,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     logAction("BREAK_STARTED", { ms });
     ensureAudio();
     void unlockCueAudio();
-    speak(spokenDuration(ms));
+    if (c.phase === "BREAK_RUNNING" && [30,20,10].includes(Math.ceil(ms/1000))) announceCountdown(ms);
+    else speak(spokenDuration(ms));
     renderController();
   }
   function controllerMatchComplete(match) {
@@ -3113,7 +3124,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       delete c.nextBreakMs;
       c.phase = "BREAK_RUNNING";
       const seconds = Math.ceil(c.breakMs / 1e3);
-      c.lastAnnouncement = [30, 20, 10].includes(seconds) ? seconds : null;
+      c.lastAnnouncement = [30, 20].includes(seconds) ? seconds : null;
       startAnchor("break", c.breakMs);
       if (shouldRotate) logAction("ACTIVE_INACTIVE_SWAPPED", { activeMatchId: c.activeMatch.id });
       logAction("BREAK_STARTED", { ms: c.breakMs, pointId: confirmation?.pointId });
@@ -3169,7 +3180,8 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     } else if (["POINT_LIVE", "GAME_PAUSED", "POINT_STOPPED_WAITING_DECISION"].includes(c.phase)) c.nextBreakMs = ms;
     logAction(clockPickerMode === "default" ? "BREAK_DEFAULT_CHANGED" : "BREAK_CLOCK_JUMPED", { ms, running: wasRunning, paused: wasPaused });
     ensureAudio();
-    speak(spokenDuration(ms));
+    if (c.phase === "BREAK_RUNNING" && [30,20,10].includes(Math.ceil(ms/1000))) announceCountdown(ms);
+    else speak(spokenDuration(ms));
     modal.close();
     renderController();
   }
