@@ -29,3 +29,4 @@ const files = await readdir(output, { recursive: true });
 await build({entryPoints:[path.join(source,'field-screen.js')],outfile:path.join(output,'field-screen.js'),bundle:true,format:'iife',platform:'browser',target:['safari16']});
 if (!files.includes("index.html")) throw new Error("Build did not produce www/index.html.");
 console.log(`PBN iOS web bundle built: ${files.length} files written to www/`);
+import {drawAssets} from './draw-assets.mjs';await drawAssets(path.join(output,'draw-assets'));

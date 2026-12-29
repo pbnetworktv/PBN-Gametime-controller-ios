@@ -1,3 +1,4 @@
+import './draw-tools.js';
 import {createManagerShell} from "./manager-shell.js";
 import {workspaceHome, readHomeCalendar} from "./workspace-home.js";
 import {createBreakMusic} from './break-music.js';
@@ -492,6 +493,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       schedule: state.schedule,
       standings: state.standings,
       controller: state.controller,
+      tournamentPlan: state.event?.tournamentPlan,
       scheduleDraft: state.scheduleDraft,
       session: state.session,
       recovery: state.eventWorkspaces[eventId]?.recovery,
@@ -1327,6 +1329,23 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     pageDocument.querySelector('meta[name="theme-color"]')?.setAttribute("content", desk ? "#0b1e39" : "#07070c");
     const eventNavigation = desk && !chooser && state.activeEventId && !["command-home", "all-events", "event-library", "scrimmage-library", "account-activity", "field-hub", "field-bookings", "field-playlists", "match-control", "settings", "learning-center", "training-controller", "join-staff", "leagues", "league-home"].includes(state.route) ? `<nav class="desk-event-nav" aria-label="Current event"><button type="button" data-route="event-dashboard"${state.route === "event-dashboard" ? ' aria-current="page"' : ""}>Overview</button><button type="button" data-route="master-schedule"${state.route === "master-schedule" ? ' aria-current="page"' : ""}>Schedule</button><button type="button" data-route="live-controller">Open controller</button></nav>` : "";
     app.innerHTML = `<div class="app-shell${desk ? " event-desk-shell" : ""}">${ui ? ui.header() : desk ? deskHeader(state) : ""}<section class="screen ${className}${desk ? " event-desk-screen" : ""}">${className.includes("arena-screen") ? "" : connectionNotice()}${eventNavigation}${playerController?"":learning.tourView(state.route)}${content}</section>${ui ? ui.footer() : desk && !chooser ? deskNavigation(state.route==="account-activity"?"settings":state.route, true) : !desk && active ? nav(active) : ""}</div>`;
+    if (desk && state.authMode==='member' && state.event?.source==='PBN' && state.event.eventType==='Paintball tournament' && !state.event.privateShowcase && !state.event.staffOperator && ['event-dashboard','schedule-builder'].includes(state.route)) {
+      const anchor=app.querySelector('.readiness-head,#scheduleBuilderForm');
+      if(anchor){
+        const tools=document.createElement('button');
+        tools.type='button';tools.className='secondary wide';tools.textContent='Import schedule & team links';
+        tools.onclick=()=>{
+          const ev=state.event;
+          if(state.sync.pending||state.sync.conflict)return toast('Finish syncing the event before importing.');
+          window.PbnDraw.open(ev,requestFieldData,async()=>{
+            if(state.activeEventId!==ev.id)return;
+            await activateRemoteEvent(state.remoteEvents.find(item=>item.id===ev.id)||ev,{openControl:false});
+            toast('Schedule published');
+          });
+        };
+        anchor.before(tools);
+      }
+    }
     if (ui) ui.mount(app);
     if (desk && state.event?.hostAgreementId && ['fields','teams','schedule-builder','publishing','event-dashboard'].includes(state.route)) {
       const league = state.event.registrationProfile?.leagueId;
@@ -3731,6 +3750,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       pointLimit: selected.pointLimit || "",
       matchTerms: selected.matchTerms || stored?.event?.matchTerms || null,
       publishedToGameTime: selected.publishedToGameTime === true,
+      tournamentPlan: stored?.tournamentPlan || stored?.event?.tournamentPlan || null,
       registrationProfile: selected.registrationProfile || stored?.event?.registrationProfile || null,
       publication: selected.publication || stored?.event?.publication || {},
       agreementRevision: selected.agreementRevision || null,

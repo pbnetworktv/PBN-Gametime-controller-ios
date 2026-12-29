@@ -16,7 +16,11 @@
     "@capacitor/core": "^8.5.0",
     "@capacitor/geolocation": "8.2.5",
     "@capacitor/ios": "^8.5.0",
-    "@pbnetwork/controller-audio": "file:native/controller-audio"
+    "@pbnetwork/controller-audio": "file:native/controller-audio",
+    "@tesseract.js-data/eng": "1.0.0",
+    "fflate": "0.8.2",
+    "pdfjs-dist": "4.10.38",
+    "tesseract.js": "6.0.1"
   },
   "devDependencies": {
     "@capacitor/cli": "^8.5.0",
