@@ -1299,6 +1299,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     }
   });
   function page(content, active, className = "") {
+    if (state.authenticated || state.route === "live-controller") loginMusic?.pause();
     if (state.route !== 'live-controller' || !venueOperator()) breakMusic.clear();
     unmountFieldPlaylists?.();
     unmountFieldPlaylists = null;
@@ -2566,12 +2567,12 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
     if (frame) cancelAnimationFrame(frame);
     frame = null;
   }
-  function startAnchor(kind, ms) {
-    state.controller.activeAnchor = { kind, startedAt: Date.now(), startingMs: ms };
+  function startAnchor(kind, ms, startedAt = Date.now()) {
+    state.controller.activeAnchor = { kind, startedAt, startingMs: ms };
     save();
   }
   function anchoredRemaining(anchor) {
-    return Math.max(0, anchor.startingMs - (Date.now() - anchor.startedAt));
+    return Math.max(0, anchor.startingMs - Math.max(0, Date.now() - anchor.startedAt));
   }
   let lastMusicTick = 0, lastTimeoutClock;
   function updateClocks() {
@@ -2602,10 +2603,13 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (remaining <= 0) {
         c.breakMs = 0;
         c.phase = "POINT_LIVE";
-        startAnchor("game", c.gameMs);
+        // Keep the original deadline even when a render or a save delays this frame.
+        const boundary = c.activeAnchor.startedAt + c.activeAnchor.startingMs;
+        startAnchor("game", c.gameMs, boundary);
+        c.gameMs = c.activeMatch.gameMs = anchoredRemaining(c.activeAnchor);
         const startedAt = c.activeAnchor.startedAt;
         const matchId = c.activeMatch.id;
-        if (c.lastAnnouncement !== 0) {
+        if (c.lastAnnouncement !== 0 && c.gameMs > 0 && Date.now() - boundary < 1500) {
           c.lastAnnouncement = 0;
           playCue("game-start-horn", synthHorn, () => {
             if (state.controller.phase === "POINT_LIVE" && state.controller.activeMatch.id === matchId && state.controller.activeAnchor?.startedAt === startedAt) speak("Game started");
@@ -3096,7 +3100,7 @@ import { completedMatches, nextEventMatch, eventStandings } from "./event-progre
       if (shouldRender) renderController();
       return;
     }
-    breakMusic.award(confirmation, c.activeMatch);
+    // Match Control uses the house rotation only.
     const pointAwarded = confirmation?.kind === "approve" || confirmation?.kind === "reverse";
     c.activeMatch.gameMs = c.gameMs;
     if (pointAwarded) {

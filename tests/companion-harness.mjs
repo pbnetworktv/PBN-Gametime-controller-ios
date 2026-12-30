@@ -7,7 +7,7 @@ const source = await readFile(new URL("src/app.js", root), "utf8");
 const html = await readFile(new URL("src/index.html", root), "utf8");
 const venueScripts = await Promise.all(['venue-media.js','venue-event.js'].map(name => readFile(new URL('src/'+name,root),'utf8')));
 const hooks = `window.__controller = {
-  get state() { return state; }, save, publishCurrentEvent, flushControllerSync,
+  get state() { return state; }, updateClocks, save, publishCurrentEvent, flushControllerSync,
   restoreControllerWorkspace, activateRemoteEvent, selectMemberWorkspace, logAction,
   officialSetup, refreshRemoteEvents, claimStaffRole, route, emptyControllerForEvent, scrimmageMatch,
   setStaff(view, day) { staffPreview = view; staffCode = view.code; staffDay = day; },

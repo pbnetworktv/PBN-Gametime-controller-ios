@@ -25,7 +25,12 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
   }
   function mix() {
     const level = volume * (calls ? 0.16 : 1);
-    if (gain) gain.gain.setTargetAtTime(level, context.currentTime, 0.035);
+    // Native HLS may bypass the gain node. Always honor a hard mute.
+    if (audio && audio.muted !== (volume === 0)) audio.muted = volume === 0;
+    if (gain) {
+      if (level === 0) gain.gain.setValueAtTime(0, context.currentTime);
+      else gain.gain.setTargetAtTime(level, context.currentTime, 0.035);
+    }
     else if (audio) audio.volume = level * fadeFraction();
   }
   function scheduleFade() {
@@ -245,13 +250,13 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
         fadeGain = context.createGain();
         gain.connect(fadeGain);
         fadeGain.connect(context.destination);
-        scheduleFade();
         mix();
       } catch { gain = fadeGain = null; }
       audio.src = quiet; audio.play().catch(() => {});
     }
     nextResume = 0;
     resumeContext();
+    scheduleFade();
     unlocked = true;
     if (blocked && current) current.started = false;
     blocked = false; pump();

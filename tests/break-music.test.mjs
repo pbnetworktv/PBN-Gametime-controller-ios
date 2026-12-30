@@ -31,6 +31,9 @@ test('winner clips yield to the field rotation and clock edits preserve the curr
     media.onloadedmetadata(); assert.equal(media.currentTime,12);
     const before = plays.length;
     tick('BREAK_RUNNING',14000); assert.ok(Math.abs(media.volume-.64)<1e-6);
+    music.level(.25); assert.ok(Math.abs(media.volume-.16)<1e-6);
+    music.level(0); assert.equal(media.volume,0); assert.equal(media.muted,true);
+    music.level(1); assert.equal(media.muted,false);
     let announce; music.during(new Promise(resolve => {announce=resolve;}));
     tick('BREAK_RUNNING',74000); assert.equal(media.volume,0.16);
     announce(); await finishLoad(); assert.equal(media.volume,1);
@@ -40,6 +43,9 @@ test('winner clips yield to the field rotation and clock edits preserve the curr
     tick('BREAK_RUNNING',10000); assert.equal(media.paused,true); assert.equal(media.volume,0);
     tick('BREAK_RUNNING',300000); assert.equal(media.src,'h2.mp3');
     tick('POINT_LIVE',200000); assert.equal(media.src,undefined);
+    const livePlays=plays.length;
+    music.unlock(); music.level(.8); await finishLoad();
+    assert.equal(plays.length,livePlays,'unlock and volume changes cannot start a live track');
     tick('BREAK_RUNNING',60000); assert.equal(media.src,'h1.mp3');
     tick('POINT_LIVE',100000); award('p2'); tick('BREAK_RUNNING',60000); assert.equal(media.src,'win2.mp3');
     media.error = Error('unavailable'); media.onerror(); assert.equal(media.src,'h2.mp3');
