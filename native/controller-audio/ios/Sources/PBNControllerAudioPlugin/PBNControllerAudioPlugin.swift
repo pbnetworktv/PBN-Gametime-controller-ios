@@ -8,6 +8,7 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
     public let identifier = "PBNControllerAudioPlugin"
     public let jsName = "PBNControllerAudio"
     public let pluginMethods: [CAPPluginMethod] = [
+        CAPPluginMethod(name: "shareResult", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "openVenue", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "closeVenue", returnType: CAPPluginReturnPromise),
         CAPPluginMethod(name: "venueStatus", returnType: CAPPluginReturnPromise),
@@ -121,6 +122,32 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
             call.resolve(self.microphone.status)
         }
     }
+    @objc func shareResult(_ call: CAPPluginCall) {
+        guard let encoded = call.getString("png"), encoded.utf8.count < 12000000,
+              let data = Data(base64Encoded: encoded),
+              data.starts(with: [137,80,78,71,13,10,26,10]),
+              let image = UIImage(data: data) else {
+            call.reject("Invalid result graphic")
+            return
+        }
+        DispatchQueue.main.async {
+            guard let parent = self.bridge?.viewController, parent.presentedViewController == nil else {
+                call.reject("Close the other panel before sharing.")
+                return
+            }
+            let sheet = UIActivityViewController(activityItems: [image], applicationActivities: nil)
+            if let popover = sheet.popoverPresentationController {
+                popover.sourceView = parent.view
+                popover.sourceRect = CGRect(x: parent.view.bounds.midX, y: parent.view.bounds.midY, width: 1, height: 1)
+            }
+            sheet.completionWithItemsHandler = { _, _, _, error in
+                if let error = error { call.reject(error.localizedDescription) }
+                else { call.resolve() }
+            }
+            parent.present(sheet, animated: true)
+        }
+    }
+
     @objc func chooseOutput(_ call: CAPPluginCall) {
         DispatchQueue.main.async {
             guard self.scope != nil, self.scope == call.getString("scope"), let parent = self.bridge?.viewController, parent.presentedViewController == nil else {

@@ -2693,7 +2693,8 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
         const prelims = state.schedule.filter(m=>m.divisionId===group.divisionId && m.phase==="PRELIM");
         return '<section class="fm-division"><h2>'+divisionName(group.divisionId)+'</h2>'+standingsGrid(group.teams,prelims,true)+'</section>';
       }).join('');
-      page(topbar("Scores & Standings") + '<p class="form-note">Preliminary seeds use wins, points scored, fewest points conceded, then longest active game time.</p>' +
+      page(topbar("Scores & Standings") +
+        (!playerController && window.PbnResultCards ? '<button class="primary wide" data-action="result-cards">Share results</button>' : '') + '<p class="form-note">Preliminary seeds use wins, points scored, fewest points conceded, then longest active game time.</p>' +
         sections + '<button class="primary wide" data-route="playoffs">Playoffs</button>', "event-dashboard");
     }
     function renderPlayoffs() {
@@ -4504,6 +4505,18 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
         return;
       }
       const action = button.dataset.action;
+      if(action==="result-cards"&&!playerController) {
+        const id=state.activeEventId, generation=accountGeneration;
+        return window.PbnResultCards.open(state,completedMatches(state.controller),modal,modalBody,toast,async()=>{
+          const profile=state.event.registrationProfile;
+          const local=organizerManager.context().leagues?.find(l=>l.id===profile?.leagueId)?.logoUrl;
+          if(local || state.event.source!=="PBN")return local;
+          const session=await readSecureSession();
+          if(!hasMemberSession(session) || generation!==accountGeneration || state.activeEventId!==id)return;
+          const info=await authRequest("/api/game-time/player/community-events/"+encodeURIComponent(id),{},session.token);
+          if(generation===accountGeneration && state.activeEventId===id)return info.profile?.leagueLogoUrl || info.organizerLogo;
+        },Capacitor.getPlatform()==="ios" ? png=>PBNControllerAudio.shareResult({png}) : null);
+      }
       if(action==="schedule-library")return openScheduleLibrary();
       if(action==="game-day")return openGameDay();
       if(action==="mixed-deck")return openMixedDeck();

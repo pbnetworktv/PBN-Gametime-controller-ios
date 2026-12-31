@@ -10,6 +10,10 @@ if [[ ! -f "$PLIST_PATH" ]]; then
   exit 1
 fi
 
+SAVE_PURPOSE="Save a match result or standings graphic to Photos when you choose Save Image."
+/usr/libexec/PlistBuddy -c "Add :NSPhotoLibraryAddUsageDescription string $SAVE_PURPOSE" "$PLIST_PATH" 2>/dev/null || \
+  /usr/libexec/PlistBuddy -c "Set :NSPhotoLibraryAddUsageDescription string $SAVE_PURPOSE" "$PLIST_PATH"
+
 MIC_PURPOSE="Use the device microphone while you hold the controller PA button to speak through a connected speaker."
 /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string $MIC_PURPOSE" "$PLIST_PATH" 2>/dev/null || \
   /usr/libexec/PlistBuddy -c "Set :NSMicrophoneUsageDescription $MIC_PURPOSE" "$PLIST_PATH"

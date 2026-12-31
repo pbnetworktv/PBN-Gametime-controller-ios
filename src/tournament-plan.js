@@ -369,7 +369,8 @@ function resolveTournament(snapshot, eventId, byId) {
             continue;
         row.leftEntryId ??= row.leftTeamId;
         row.rightEntryId ??= row.rightTeamId;
-        const end = at(row.date, String(row.time || start)) + slotMinutes;
+        const offset=snapshot.scheduleDraft.deckBOffset;
+      const end=at(row.date,String(row.time||start))+slotMinutes-(row.deck==='B'&&row.mixedDeck&&Number.isInteger(offset)&&offset>0&&offset<slotMinutes?offset:0);
         if (Number.isFinite(end))
             available.set(row.field, Math.max(available.get(row.field) ?? 0, end));
     }
@@ -400,6 +401,35 @@ function resolveTournament(snapshot, eventId, byId) {
             const first = new Set(division.manualTeams.slice(0, rules.cut).map((_, i) => division.divisionId + '-team-' + (i + 1)));
             const taken = [0, 0];
             qualifiers = ranked.filter(row => ++taken[first.has(row.teamId) ? 0 : 1] <= rules.count / 2).map(row => row.teamId);
+            if (rules.playoffSeeding === 'crossover' && rules.count === 4) {
+              // Standard slots 1/4 and 2/3 become A1/B2 and A2/B1.
+              const a = qualifiers.filter(id => first.has(id));
+              const b = qualifiers.filter(id => !first.has(id));
+              if (a.length !== 2 || b.length !== 2) throw Error('Crossover semifinals require two qualifiers from each bracket.');
+              qualifiers = [...a, ...b];
+            } else if (rules.playoffSeeding === 'perMatch') {
+              // Qualify by the existing prelim standings first. Count all games, including draws.
+              const games = new Map(teamIds.map(id => [id, 0]));
+              for (const {leftTeamId, rightTeamId} of rankingResults) {
+                for (const id of [leftTeamId, rightTeamId]) games.set(id, (games.get(id) || 0) + 1);
+              }
+              const selected = new Set(qualifiers);
+              const seeds = ranked.filter(row => selected.has(row.teamId)).map(row => ({
+                ...row, played: games.get(row.teamId) || 1
+              }));
+              // Cross multiply before comparing so rounding cannot break ties.
+              // Stable sort keeps prelim order if every rate ties.
+              seeds.sort((a, b) =>
+                b.matchWins * a.played - a.matchWins * b.played ||
+                (b.pointsScored - b.pointsConceded) * a.played - (a.pointsScored - a.pointsConceded) * b.played ||
+                b.pointsScored * a.played - a.pointsScored * b.played ||
+                a.pointsConceded * b.played - b.pointsConceded * a.played
+              );
+              qualifiers = seeds.map(row => row.teamId);
+              standingsOutput[standingsOutput.length - 1].playoffSeeds = seeds.map((row, index) => ({
+                teamId: row.teamId, seed: index + 1, played: row.played, wins: row.matchWins
+              }));
+            }
         }
         if (qualifiers.length < 2)
             continue;
@@ -426,7 +456,8 @@ function resolveTournament(snapshot, eventId, byId) {
         const divisionFieldNames = division.fieldNames.length ? division.fieldNames : plan.fields;
         let earliest = at(division.playoffDate, start);
         for (const row of prelim) {
-            const end = at(row.date, String(row.time || start)) + slotMinutes;
+            const offset=snapshot.scheduleDraft.deckBOffset;
+      const end=at(row.date,String(row.time||start))+slotMinutes-(row.deck==='B'&&row.mixedDeck&&Number.isInteger(offset)&&offset>0&&offset<slotMinutes?offset:0);
             if (Number.isFinite(end))
                 earliest = Math.max(earliest, end);
         }
@@ -458,19 +489,23 @@ function resolveTournament(snapshot, eventId, byId) {
     }
   // Pair only explicitly linked four-seed brackets on the same field.
   // Seeding and winner resolution above stay independent for each division.
-  if(options && playoffSchedule.length===6 && plan.divisions.length===2){
+  if(options && [6,8].includes(playoffSchedule.length) && plan.divisions.length===2){
     const lanes=['A','B'].map(deck=>playoffSchedule.filter(m=>options[m.divisionId]?.deck===deck));
-    if(lanes.every(lane=>lane.length===3 && lane.every(m=>m.field===playoffSchedule[0].field && m.status!=='BYE'))){
+    const sets=playoffSchedule.length/2;
+    if(lanes.every(lane=>lane.length===sets && (sets===3||lane[2].placement===true) && lane.every(m=>m.field===playoffSchedule[0].field && m.status!=='BYE'))){
       const first=playoffSchedule[0];
+      const offset=snapshot.scheduleDraft.deckBOffset;
+      const delay=Number.isInteger(offset)&&offset>0&&offset<slotMinutes?offset:0;
       const startAt=at(first.date,first.time);
       const rest=Number(options[first.divisionId].rest||0);
       const block=Math.max(0,...schedule.filter(m=>m.phase==='PRELIM').map(m=>Number(m.prelimBlock)||0));
       playoffSchedule.length=0;
-      for(let i=0;i<3;i++){
-        const iso=new Date((startAt+i*slotMinutes+(i===2?rest:0))*60000).toISOString();
+      for(let i=0;i<sets;i++){
+        const minute=startAt+i*slotMinutes+(i>=2?rest:0);
         const pair=lanes.map(lane=>lane[i]);
         const waitingForSeeds=pair.some(m=>!m.leftTeamId||!m.rightTeamId);
         pair.forEach((m,j)=>{
+          const iso=new Date((minute+j*delay)*60000).toISOString();
           Object.assign(m,{mixedDeck:true,deck:'AB'[j],prelimBlock:block+i+1,date:iso.slice(0,10),time:iso.slice(11,16)});
           if(waitingForSeeds&&m.status==='Scheduled')m.status='Pending';
           playoffSchedule.push(m);
