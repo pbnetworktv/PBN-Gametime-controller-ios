@@ -29,7 +29,7 @@ export function scheduleTournament({ pairs, fields, startDate, days = 1, start =
         if (index < 0) break;
         const [match] = pending.splice(index, 1);
         for (const team of [match.left, match.right]) lastEnd.set(team, absolute + slotMinutes);
-        result.push({ ...match, fieldId: field.id, field: field.name, date: new Date(date + day * 86400000).toISOString().slice(0, 10), time: `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`, status: result.length ? 'Scheduled' : 'On deck' });
+        result.push({ ...match, prelimBlock: undefined, fieldId: field.id, field: field.name, date: new Date(date + day * 86400000).toISOString().slice(0, 10), time: `${String(Math.floor(minute / 60)).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`, status: result.length ? 'Scheduled' : 'On deck' });
       }
     }
   }

@@ -76,3 +76,34 @@ test('Field Manager mounts venue controls only in an authorized workspace',async
   assert.equal(controls(),false);
   h.api.route('learning-center'); assert.equal(controls(),false);
 });
+
+test('slider responds to touch drags, releases capture, saves mute and supports keyboard', async t=>{
+ const levels=[];
+ const h=setup(t,{venueSettings:async prefs=>levels.push(prefs.music)});
+ await wait(0);
+ const root=h.host.shadowRoot;
+ root.querySelector('[data-settings]').click();
+ const slider=root.querySelector('input[name=music]');
+ slider.getBoundingClientRect=()=>({left:20,width:200});
+ slider.setPointerCapture=()=>{};
+ const send=(name,x)=>slider.dispatchEvent(Object.assign(new h.win.MouseEvent(name,{clientX:x,bubbles:true,cancelable:true}),{pointerId:1}));
+ send('pointerdown',70);assert.equal(levels.at(-1),.25);
+ send('pointermove',170);assert.equal(levels.at(-1),.75);
+ send('pointerup',0);send('pointermove',220);assert.equal(levels.at(-1),0);
+ assert.equal(JSON.parse(h.win.localStorage.getItem('pbn.venue.audio.v1')).music,0);
+ slider.value='40';slider.dispatchEvent(new h.win.Event('input',{bubbles:true}));
+ assert.equal(levels.at(-1),.4);
+});
+
+test('a late frame charges elapsed point time once and keeps the break deadline',async t=>{
+ const h=await controllerHarness();t.after(h.close);
+ const s=h.local();h.api.route('live-controller');
+ const start=h.window.Date.now();
+ h.window.Date.now=()=>start+10723;
+ Object.assign(s.controller,{phase:'BREAK_RUNNING',gameMs:60000,breakMs:200,activeAnchor:{kind:'break',startedAt:start,startingMs:10000}});
+ h.api.updateClocks();
+ assert.equal(s.controller.phase,'POINT_LIVE');
+ assert.equal(s.controller.activeAnchor.startedAt,start+10000);
+ assert.equal(s.controller.gameMs,59277);
+ h.api.updateClocks();assert.equal(s.controller.gameMs,59277);
+});

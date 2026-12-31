@@ -7,9 +7,12 @@ function completedMatches(controller) {
   }
   return records;
 }
-function nextEventMatch(schedule, controller) {
+export function playableRow(match) {
+    return match.phase !== "PLAYOFF" || (match.left && match.right && !match.winnerTeamId && match.status !== "BYE" && match.status !== "Pending");
+  }
+  function nextEventMatch(schedule, controller) {
   const complete = completedMatches(controller);
-  return schedule.find((match) => !complete[match.id]) || null;
+  return schedule.find((match) => playableRow(match) && !complete[match.id]) || null;
 }
 function eventStandings(teams, controller) {
   const rows = new Map(teams.map((team) => [team, { team, w: 0, l: 0, d: 0, diff: 0 }]));

@@ -138,7 +138,7 @@ export function createManagerShell({context,route,request,toast,calendar,posted,
     popup(list.length?'Who is hosting?':'Create a page first',list.length?list.map(s=>entry(s.type==='FIELD'?'pin':'flag',s.name,`data-op="host" data-key="${esc(key(s))}"`,type(s))).join(''):create());
   }
   function actions(){
-    popup('Create',(scopes().length?entry('edit','Post an update','data-op="write"')+entry('calendar','New event','data-op="event"'):'')+create());
+    popup('Create',entry('events','Run a tournament','data-action="game-day"','Today or a future date')+(scopes().length?entry('edit','Post an update','data-op="write"')+entry('calendar','New event','data-op="event"'):'')+create());
   }
   // Limit initial fan-out for operators with many pages. Reuse reads during
   // the controller's auth, calendar and staff refresh renders.

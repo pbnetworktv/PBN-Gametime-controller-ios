@@ -56,7 +56,7 @@ test('switching a league tournament to practice removes fees and sends zero entr
  fill(h,'#newEventRegistration-0-earlyPriceCents','10');fill(h,'#newEventRegistration-0-regularPriceCents','20');fill(h,'#newEventRegistration-0-latePriceCents','30');
  fill(h,'#newEventRegistration-competitionType','PRACTICE',true);
  assert.equal(h.window.document.querySelector('[data-registration$="PriceCents"]'),null);
- fill(h,'#newEventName','Free League Practice');fill(h,'#eventStartDate','2030-06-05');
+ fill(h,'#newEventName','Free League Practice');fill(h,'#eventStartDate','2030-06-05',true);
  const venue=h.window.document.querySelector('#eventVenue');venue.innerHTML='<option value="Example Venue">Example Venue</option>';venue.value='Example Venue';
  click(h,'[data-action="create-local-event"]');await settle();
  const p=h.api.state.event.registrationProfile;assert.equal(p.competitionType,'PRACTICE');assert.equal(p.eventScope,'ONE_OFF');assert.equal(p.organizerId,league.id);

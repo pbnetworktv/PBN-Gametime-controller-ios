@@ -99,174 +99,9 @@
 .permanent-delete [data-delete-error]:empty { display: none; }
 
 
-/* Web-only welcome screen. Matches the LIGHT Venue/League/Match workspace.
-   Keep app chrome and interaction fixed; only the interior changes its style. */
 html, body, #app { max-width: 100%; overflow-x: clip; }
 body.event-desk .app-shell { max-width: 100%; overflow-x: clip; overscroll-behavior-x: none; }
 
-body.event-desk:has(.fm-role-choice-screen) {
-  background: #f7f9fc;
-  overflow: hidden !important;
-  overscroll-behavior: none;
-  color-scheme: light;
-}
-.event-desk .event-desk-shell:has(.fm-role-choice-screen) {
-  display: flex;
-  flex-direction: column;
-  width: 100%;
-  height: 100%;
-  max-height: 100dvh;
-  min-height: 0;
-  overflow: hidden !important;
-  overscroll-behavior: none;
-  background: #f7f9fc;
-}
-.event-desk .fm-role-choice-screen {
-  display: grid;
-  place-items: center;
-  flex: 1 1 0;
-  width: 100%;
-  max-width: none;
-  min-height: 0 !important;
-  overflow: hidden !important;
-  overscroll-behavior: none;
-  touch-action: manipulation;
-  padding: clamp(12px, 3vh, 30px) clamp(16px, 4vw, 45px) !important;
-  color: #122039;
-  color-scheme: light;
-  background: #f7f9fc;
-}
-.fm-role-intro { width: min(100%, 1100px); min-width: 0; max-height: 100%; margin: 0 auto; }
-.fm-role-eyebrow {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  color: #4f6b44;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .12em;
-}
-.fm-role-eyebrow::before { content: ""; width: 20px; height: 3px; background: #8bd923; border-radius: 2px; }
-.fm-role-intro h1 {
-  margin: 14px 0 8px;
-  color: #0b1e39;
-  font: 800 clamp(35px, 5vw, 58px)/1.02 "PBN Controller Display", Impact, system-ui, sans-serif;
-  font-style: italic;
-  text-transform: uppercase;
-  letter-spacing: -.02em;
-}
-.fm-role-intro .fm-role-lead {
-  color: #5c6573;
-  font-size: clamp(14px, 1.7vw, 18px);
-  line-height: 1.4;
-  margin: 0 0 clamp(14px, 3vh, 29px);
-}
-.fm-role-options { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 14px; min-width: 0; }
-.event-desk .fm-role-option {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  width: 100%;
-  min-width: 0;
-  height: clamp(204px, 34vh, 290px);
-  min-height: 0;
-  border: 1px solid #d4dce3;
-  border-radius: 12px;
-  background: linear-gradient(140deg, #fff, #f4f8f0);
-  color: #14273d;
-  padding: clamp(17px, 2.1vw, 25px);
-  text-align: left;
-  box-shadow: 0 7px 22px #10203a0a;
-  cursor: pointer;
-  transition: border-color .16s ease, box-shadow .16s ease;
-}
-.event-desk .fm-role-option::before {
-  content: "";
-  position: absolute;
-  top: 0;
-  left: 18px;
-  width: 50px;
-  height: 3px;
-  border-radius: 0 0 3px 3px;
-  background: #88cd27;
-}
-.event-desk .fm-role-option:hover {
-  border-color: #78bb39;
-  background: #f4faeb;
-  box-shadow: 0 8px 26px #37661520;
-}
-.event-desk .fm-role-option:focus-visible,
-.event-desk .fm-role-browse:focus-visible { outline: 3px solid #72a932; outline-offset: 3px; }
-.fm-role-option-serial { position: absolute; right: 17px; top: 16px; color: #8998a4; font-size: 12px; letter-spacing: .12em; font-weight: 800; }
-.fm-role-option-icon {
-  display: grid;
-  place-items: center;
-  width: 46px;
-  height: 46px;
-  flex: none;
-  margin-bottom: auto;
-  border: 1px solid #bbd7a4;
-  border-radius: 10px;
-  background: #edf7e2;
-  color: #356d1e;
-}
-.fm-role-option-icon svg { width: 25px; height: 25px; }
-.fm-role-option-copy { display: block; width: 100%; min-width: 0; margin-top: 15px; }
-.fm-role-option-copy small {
-  display: block;
-  margin-bottom: 8px;
-  color: #52687c;
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: .12em;
-}
-.fm-role-option-copy strong {
-  display: block;
-  margin-bottom: 8px;
-  color: #10233d;
-  font: 750 clamp(24px,2.6vw,32px)/1.08 "PBN Controller Display", Impact, system-ui, sans-serif;
-}
-.fm-role-option-copy > span { display: block; color: #5c6573; font-size: 13px; line-height: 1.4; }
-.fm-role-option-cta {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  align-self: stretch;
-  flex: none;
-  width: 100%;
-  margin-top: 16px;
-  padding-top: 12px;
-  border-top: 1px solid #dce5d4;
-  color: #3e731f;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .06em;
-}
-.fm-role-option-cta span { font-size: 21px; line-height: 1; }
-.fm-role-footer { display: flex; align-items: center; justify-content: space-between; gap: 8px 20px; margin-top: clamp(14px, 2.4vh, 23px); }
-.fm-role-footer p { margin: 0; color: #5c6573; font-size: 12px; line-height: 1.5; }
-.event-desk .fm-role-browse {
-  display: inline-flex;
-  align-items: center;
-  gap: 9px;
-  flex: none;
-  min-height: 40px;
-  padding: 5px 0;
-  border: 0;
-  background: transparent;
-  color: #355e1c;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: .05em;
-  cursor: pointer;
-}
-.fm-role-browse span { font-size: 19px; }
-
-/* Retain the dark PBN logo header already used on the light Venue page. */
-.fm-role-header .desk-header-inner { min-height: 65px; justify-content: space-between; }
-.fm-role-header .desk-brand { cursor: default; }
-.fm-role-header-label { margin-left: auto; color: #c2e88c; font-size: 10px; font-weight: 800; letter-spacing: .15em; }
 .event-desk .fm-role-change {
   min-height: 38px;
   margin-left: auto;
@@ -282,139 +117,280 @@ body.event-desk:has(.fm-role-choice-screen) {
 }
 
 @media (max-width: 750px) {
-  .event-desk .fm-role-choice-screen { padding: 10px 15px !important; }
-  .fm-role-intro { width: min(100%, 510px); }
-  .fm-role-intro h1 { font-size: clamp(30px, 7.4vw, 39px); margin: 9px 0 5px; }
-  .fm-role-eyebrow { font-size: 9px; }
-  .fm-role-intro .fm-role-lead { margin-bottom: 14px; font-size: 14px; }
-  .fm-role-options { grid-template-columns: minmax(0,1fr); gap: 9px; }
-  .event-desk .fm-role-option {
-    display: grid;
-    grid-template-columns: 40px minmax(0,1fr) 24px;
-    align-items: center;
-    gap: 12px;
-    height: clamp(88px, 16dvh, 116px);
-    padding: 11px 13px;
-    border-radius: 10px;
-  }
-  .event-desk .fm-role-option::before { width: 3px; height: calc(100% - 22px); top: 11px; left: 0; border-radius: 0 3px 3px 0; }
-  .fm-role-option-serial { display: none; }
-  .fm-role-option-icon { grid-column: 1; grid-row: 1; width: 40px; height: 40px; margin: 0; }
-  .fm-role-option-icon svg { width: 23px; height: 23px; }
-  .fm-role-option-copy { grid-column: 2; grid-row: 1; margin: 0; }
-  .fm-role-option-copy small { margin-bottom: 4px; font-size: 9px; }
-  .fm-role-option-copy strong { font-size: clamp(21px, 5.5vw, 26px); margin-bottom: 4px; }
-  .fm-role-option-copy > span { font-size: 11px; line-height: 1.3; }
-  .fm-role-option-cta { grid-column: 3; grid-row: 1; width: auto; margin: 0; padding: 0; border: 0; font-size: 0; }
-  .fm-role-option-cta span { font-size: 22px; }
-  .fm-role-footer { margin-top: 11px; }
-  .fm-role-footer p { max-width: 58%; font-size: 10px; }
-  .event-desk .fm-role-browse { font-size: 10px; }
-  .fm-role-header .desk-header-inner { display: grid; grid-template-columns: 1fr auto; gap: 8px; padding-inline: 12px; min-height: 61px; }
-  .fm-role-header .desk-brand { grid-column: 1; justify-self: start; min-width: 0; }
-  .fm-role-header-label { grid-column: 2; margin: 0; font-size: 9px; }
-  .fm-role-header .desk-brand > .desk-logo-art { width: 130px; }
   .event-desk .desk-header-inner:has(.fm-role-change) { display: grid; grid-template-columns: 52px minmax(0,1fr) 44px; gap: 4px; padding-inline: 10px; }
   .event-desk .desk-header-inner:has(.fm-role-change) .desk-brand { grid-column: 2; grid-row: 1; justify-self: center; min-width: 0; }
   .event-desk .desk-header-inner:has(.fm-role-change) .fm-role-change { grid-column: 1; grid-row: 1; width: 52px; min-height: 36px; margin: 0; padding: 5px 2px; font-size: 10px; text-align: center; }
   .event-desk .desk-header-inner:has(.fm-role-change) .desk-account { grid-column: 3; grid-row: 1; }
 }
-@media (max-height: 650px) {
-  .fm-role-intro h1 { margin: 5px 0; font-size: clamp(27px,4.3vw,42px); }
-  .fm-role-intro .fm-role-lead { margin-bottom: 9px; }
-  .event-desk .fm-role-option { height: clamp(170px,28vh,214px); }
-  .fm-role-option-copy { margin-top: 7px; }
-  .fm-role-option-cta { margin-top: 7px; }
+
+/* First visit and Switch role. Examples stay separate from the live controller. */
+.event-desk .event-desk-shell:has(.fm-role-choice-screen) {
+  display: flex; flex-direction: column; background: #060f19; color-scheme: dark;
 }
-@media (max-width: 750px) and (max-height: 650px) {
+.event-desk .fm-role-header { background: #07121e; border-bottom: 1px solid #cadaef22; }
+.fm-role-header .desk-header-inner {
+  max-width: 1270px; margin: auto; display: flex; justify-content: space-between; gap: 12px;
+  min-height: 78px; padding: 0 max(5vw, env(safe-area-inset-right)) 0 max(5vw, env(safe-area-inset-left));
+}
+.fm-role-header .desk-brand { flex-direction: row; align-items: center; gap: 18px; cursor: default; }
+.fm-role-header .desk-brand > .desk-logo-art { width: 112px; }
+.fm-role-header .desk-brand > .desk-controller-word {
+  padding: 4px 0 4px 18px; border-left: 1px solid #ffffff44;
+  font: italic 700 22px/1.1 "PBN Controller Display", sans-serif; letter-spacing: .025em;
+}
+.fm-role-header .fw-tools, .fm-welcome button {
+  min-height: 44px; display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  color: inherit; background: transparent; border: 0; cursor: pointer; padding: 0; touch-action: manipulation;
+}
+.fm-role-header .fw-tools { color: #e4eaf0; font-size: 14px; font-weight: 600; }
+.fm-role-header .fw-tools svg, .fm-welcome svg { width: 19px; height: 19px; flex: none; }
+.fm-welcome :is(button,a):focus-visible, .fm-role-header .fw-tools:focus-visible {
+  outline: 3px solid white; outline-offset: -4px;
+}
+.event-desk .fm-role-choice-screen {
+  margin: 0; padding: 0; min-height: auto; width: 100%; max-width: none; flex: 1 0 auto;
+  display: flex; flex-direction: column; color: #f9fafc; background: #060f19; isolation: isolate; overflow: clip;
+}
+.fm-role-choice-screen > :not(.fm-welcome) { position: relative; z-index: 2; }
+.fm-welcome {
+  --lime: #b4f948; --dim: #bed0de; --edge: #ffffff22; --display: "PBN Controller Display", "Arial Narrow", sans-serif;
+  width: min(100%,1270px); margin: auto; flex: 1 0 auto; min-height: 570px;
+  position: relative; display: grid; grid-template-columns: 1.04fr 1fr; grid-template-rows: auto auto;
+  padding: 60px max(5vw, env(safe-area-inset-right)) max(60px, env(safe-area-inset-bottom)) max(5vw, env(safe-area-inset-left));
+  align-content: center; column-gap: clamp(36px,6vw,90px); row-gap: 32px;
+}
+.fm-welcome [hidden] { display: none !important; }
+.fw-art { position: absolute; z-index: -1; inset: 0 -14% 0 31%; overflow: hidden; pointer-events: none; }
+.fw-art::after {
+  content: ""; position: absolute; inset: 0;
+  background: linear-gradient(90deg,#060f19, #060f19d9 12%, transparent 60%,#060f1900 77%,#060f19),
+    linear-gradient(0deg,#060f19, #060f1988 33%, transparent 75%, #060f1920);
+}
+.fw-scene {
+  position: absolute; width: 100%; top: 28%; transform: translateY(-36%); aspect-ratio: 852/1847;
+  background: url("/field-board-scenes/v1/ozark-woodsball.webp") center/contain no-repeat;
+  container-type: inline-size;
+}
+.fm-welcome:not([data-topic=play]) .fw-scene { background-image: url("/field-board-scenes/v1/tournament-airball.webp"); }
+.fw-sign {
+  position: absolute; display: flex; align-items: center; justify-content: center; flex-direction: column;
+  top: 31.78%; left: 32.16%; width: 33%; height: 6%; color: #fff5d8; text-shadow: 0 2px 4px #000;
+  transform: translate(-50%,-50%) rotate(4deg) skew(3deg);
+}
+.fm-welcome:not([data-topic=play]) .fw-sign { top: 35.2%; left: 29.1%; transform: translate(-50%,-50%) rotate(8deg) skew(5deg); }
+.fw-sign svg { width: 39%; height: 23%; color: #cbeab4; }
+.fw-sign strong { font: italic 700 6.1cqw/1 var(--display); letter-spacing: .025em; }
+.fw-sign small { font: 700 1.8cqw/1.5 sans-serif; text-transform: uppercase; letter-spacing: .36em; }
+.fw-intro { align-self: end; display: grid; }
+.fw-intro [data-copy] { grid-area: 1 / 1; }
+.fm-welcome .fw-intro [data-copy][hidden] { display: block !important; visibility: hidden; }
+.event-desk .fw-intro h1 {
+  margin: 0 0 22px; font: italic 700 clamp(48px,5.84vw,78px)/.99 var(--display);
+  text-transform: uppercase; letter-spacing: -.015em; color: white; text-align: left;
+}
+.fw-intro h1 em { display: block; color: var(--lime); }
+.fw-intro p { max-width: 440px; font-size: clamp(16px,1.4vw,19px); line-height: 1.53; color: #d2dee8; margin: 0; text-wrap: pretty; }
+.fw-preview {
+  align-self: center; grid-column: 2; grid-row: 1 / span 2; width: 100%; max-width: 470px;
+  margin: 100px 0 0 auto; border: 1px solid #bad4e845; border-radius: 20px;
+  background: linear-gradient(125deg,#182939f7,#0b1725f7); box-shadow: 0 24px 65px #0007, inset 0 1px #ffffff0d;
+}
+.fw-tabs, .fw-controls { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); }
+.fw-tabs { border-bottom: 1px solid var(--edge); padding: 0 10px; }
+.fw-tabs button {
+  position: relative; color: var(--dim); min-height: 58px; font-weight: 650; font-size: 14px;
+}
+.fw-tabs [aria-pressed=true] { color: var(--lime); }
+.fw-tabs [aria-pressed=true]::after {
+  content: ""; position: absolute; height: 3px; left: 5%; right: 5%; bottom: -1px; border-radius: 3px; background: currentColor;
+}
+.fw-panel { padding: 24px 25px 22px; min-height: 264px; }
+.fw-caption {
+  display: flex; gap: 7px; align-items: center; font-size: 11px; line-height: 1.3;
+  color: var(--dim); font-weight: 750; text-transform: uppercase; letter-spacing: .12em;
+}
+.fw-caption svg { width: 16px; height: 16px; color: var(--lime); }
+.fw-caption span {
+  margin-left: auto; padding: 3px 7px; font-size: 10px; color: #d4e2ec;
+  background: #ffffff0a; border: 1px solid #ffffff35; border-radius: 5px;
+}
+.event-desk .fw-panel h2 { margin: 11px 0 16px; color: white; font: 700 clamp(21px,2.2vw,27px)/1.12 var(--display); letter-spacing: .005em; }
+.fw-choices { display: grid; gap: 9px; }
+.fw-choices button {
+  border-radius: 9px; border: 1px solid #d4e8fa26; background: #ffffff06;
+  justify-content: flex-start; min-height: 48px; padding: 0 14px; position: relative; isolation: isolate;
+  font-size: 15px; font-weight: 650; overflow: hidden;
+}
+.fw-choices button::before { content: ""; position: absolute; z-index: -1; inset: 0 auto 0 0; width: var(--share); background: #94c4e927; }
+.fw-choices button[aria-pressed=true] { border-color: var(--lime); }
+.fw-choices button[aria-pressed=true]::before { background: #9ff54833; }
+.fw-choices button b { margin-left: auto; font-size: 13px; font-weight: 500; color: #d7e6f2; }
+.fw-mark { border-radius: 50%; border: 1.5px solid #bfd1df; width: 17px; height: 17px; display: grid; place-items: center; }
+.fw-mark svg { visibility: hidden; width: 13px; height: 13px; stroke-width: 3; }
+[aria-pressed=true] .fw-mark { color: #071521; background: var(--lime); border-color: var(--lime); }
+[aria-pressed=true] .fw-mark svg { visibility: visible; }
+.fw-hint { margin: 13px 0 0; color: var(--dim); font-size: 13px; line-height: 1.4; }
+.fw-teams, .fw-draw { display: grid; align-content: center; min-height: 72px; gap: 9px; font-size: 15px; }
+.fw-teams p { margin: 0; color: #cfdfed; }
+.fw-teams div { display: flex; gap: 8px; font-weight: 650; }
+.fw-teams div span { display: flex; gap: 5px; align-items: center; }
+.fw-teams span::before { content: ""; width: 4px; height: 13px; background: #ff9693; border-radius: 2px; }
+.fw-teams span:nth-child(2)::before { background: #77caff; }
+.fw-teams span:nth-child(3)::before { background: #e6c276; }
+.fw-teams span:nth-child(4)::before { background: #c895ff; }
+.fw-draw b { display: inline-block; padding-right: 16px; color: var(--lime); }
+.fw-panel .fw-try, .fw-controls button {
+  border: 1px solid #bcd7ec50; border-radius: 8px; font-size: 14px; font-weight: 700; background: #ffffff0b;
+}
+.fw-panel .fw-try { margin-top: 12px; width: 100%; color: var(--lime); }
+.fw-controls { grid-template-columns: 1fr 48px 1fr; gap: 10px; }
+.fw-board { display: grid; grid-template-columns: 1fr 1.2fr 1fr; margin: 17px 0; align-items: center; text-align: center; }
+.fw-board div { text-transform: uppercase; font: 700 18px/1.1 var(--display); letter-spacing: .06em; }
+.fw-board div:first-child { color: #ff9693; }
+.fw-board div:last-child { color: #77caff; }
+.fw-board strong, .fw-board b { display: block; font: 700 50px/1.1 var(--display); color: white; font-variant-numeric: tabular-nums; }
+.fw-board b { color: var(--lime); }
+.fw-controls button:disabled { cursor: default; }
+.fw-next { align-self: start; }
+.fw-roles { display: grid; grid-template-columns: repeat(2,1fr); gap: 12px; }
+.fw-roles button {
+  min-height: 56px; padding: 5px 12px; border-radius: 10px; border: 1px solid #adc8de75; background: #112231;
+  font-weight: 700; font-size: clamp(14px,1.3vw,17px); line-height: 1.2;
+}
+.fw-roles button:first-child { background: var(--lime); color: #0a210d; border-color: transparent; }
+.fw-roles button:first-child:focus-visible { outline-color: #142a0b; }
+.fw-next a {
+  margin-top: 10px; min-height: 44px; display: inline-flex; align-items: center; gap: 6px; line-height: 1.4;
+  color: var(--dim); font-size: 13px; font-weight: 550; text-decoration: none;
+}
+.fw-next a svg { width: 16px; height: 16px; }
+@media (hover:hover) {
+  .fm-welcome button:enabled:hover, .fw-tools:hover { filter: brightness(1.13); background-color: #ffffff19; }
+  .fw-roles button:first-child:hover { background: var(--lime); }
+  .fw-next a:hover { text-decoration: underline; color: #fff; }
+}
+@media (prefers-reduced-motion:no-preference) {
+  .fw-choices button::before { transition: width 220ms ease-out, background-color 220ms ease-out; }
+  .fw-intro > div, .fw-panel { animation: fw-in 170ms ease-out; }
+  @keyframes fw-in { from { transform: translateY(4px); opacity: .8; } }
+}
+@media (min-width: 1600px) {
+  .fm-welcome, .fm-role-header .desk-header-inner { padding-inline: 78px; }
+}
+@media (max-width: 1070px) {
+  .fw-tabs button { font-size: 13px; gap: 5px; }
+  .fw-panel { padding: 21px 19px; min-height: 244px; }
+  .fw-tabs svg { width: 16px; }
+  .fw-roles button { gap: 6px; }
+}
+@media (max-width: 840px) {
+  .fm-role-header .desk-header-inner {
+    padding: 0 max(18px,env(safe-area-inset-right)) 0 max(18px,env(safe-area-inset-left));
+    min-height: 61px;
+  }
+  .fm-role-header .desk-brand { gap: 12px; }
+  .fm-role-header .desk-brand > .desk-logo-art { width: 85px; }
+  .fm-role-header .desk-brand > .desk-controller-word { padding-left: 12px; font-size: 18px; }
+  .fm-role-header .fw-tools { font-size: 12px; gap: 6px; }
+  .fm-role-header .fw-tools svg { width: 16px; }
+  .fm-welcome {
+    width: min(100%,560px); min-height: auto; grid-template-columns: 100%; grid-template-rows: auto auto auto;
+    padding: clamp(100px,21dvh,200px) max(17px,env(safe-area-inset-right)) max(8px,env(safe-area-inset-bottom)) max(17px,env(safe-area-inset-left));
+    align-content: center; row-gap: 18px;
+  }
+  .fw-art { inset: 0 -20% auto; height: 55%; min-height: 305px; }
+  .fw-scene { top: 32%; transform: translateY(-36%); }
+  .fw-art::after { background: linear-gradient(0deg,#060f19 3%,#060f19e8 19%,#060f1933 78%,transparent),
+    linear-gradient(90deg,#060f19 0%,#060f1980 15%,transparent 55%,transparent 77%,#060f19 99%); }
+  .fw-intro { position: relative; padding-inline: 3px; }
+  .event-desk .fw-intro h1 { font-size: clamp(41px,11.7vw,60px); line-height: .98; margin-bottom: 12px; text-shadow: 0 2px 14px #0007; }
+  .fw-intro p { max-width: none; font-size: 15px; line-height: 1.45; color: #e1ebf2; }
+  .fw-preview { grid-column: 1; grid-row: 2; max-width: none; margin: 0; border-radius: 16px; }
+  .fw-tabs { padding: 0 5px; }
+  .fw-tabs button { min-height: 48px; }
+  .fw-panel { padding: 17px 16px 15px; min-height: 219px; }
+  .event-desk .fw-panel h2 { margin: 8px 0 12px; font-size: 22px; }
+  .fw-choices { gap: 7px; }
+  .fw-choices button { font-size: 14px; min-height: 44px; padding: 0 12px; }
+  .fw-hint { font-size: 12px; margin-top: 10px; }
+  .fw-board { margin: 11px 0; }
+  .fw-board div { font-size: 16px; }
+  .fw-board strong, .fw-board b { font-size: 43px; }
+  .fw-teams, .fw-draw { font-size: 14px; min-height: 60px; }
+  .fw-next { text-align: center; }
+  .fw-roles { gap: 9px; }
+  .fw-roles button { min-height: 52px; font-size: 15px; padding: 4px 6px; }
+  .fw-next a { margin-top: 4px; font-size: 12px; }
+  .fw-caption { font-size: 10px; }
+}
+@media (max-width: 380px) {
+  .fm-welcome { padding-inline: 12px; }
+  .fm-role-header .desk-header-inner { padding-inline: 12px; }
+  .fm-role-header .desk-brand > .desk-logo-art { width: 72px; }
+  .fm-role-header .desk-brand > .desk-controller-word { padding-left: 8px; font-size: 16px; }
+  .fw-tabs button, .fw-next a { font-size: 11.5px; }
+  .fw-roles button { font-size: 14px; }
+  .fw-controls button { font-size: 12px; }
+  .fw-tabs button svg, .fw-roles button svg { width: 15px; }
+  .fw-teams div { gap: 7px; font-size: 12px; }
+  .fw-hint { font-size: 11px; }
+}
+@media (max-width: 840px) and (max-height: 760px) {
+  .fm-welcome { padding-top: clamp(28px,calc(100dvh - 591px),125px); row-gap: 12px; }
+  .fw-art { height: 48%; }
+  .fw-scene { top: 24%; }
+  .fw-intro p { font-size: 14px; }
+  .event-desk .fw-intro h1 { font-size: 39px; margin-bottom: 9px; }
+  .fw-panel { padding-block: 12px; min-height: 211px; }
+  .fw-next a { margin: 0; }
+}
+@media (max-width: 840px) and (max-height: 625px) {
   .fm-role-header .desk-header-inner { min-height: 50px; }
-  .fm-role-options { gap: 6px; }
-  .event-desk .fm-role-option { height: clamp(74px,14dvh,92px); padding: 8px 11px; }
-  .fm-role-option-copy { margin: 0; }
-  .fm-role-option-copy strong { font-size: 20px; }
-  .fm-role-option-copy small { margin-bottom: 2px; }
-  .fm-role-option-copy > span { font-size: 10px; }
-  .fm-role-footer { margin-top: 5px; }
+  .fm-welcome { padding-top: 16px; row-gap: 9px; }
+  .fw-art::after { background: linear-gradient(0deg,#060f19 12%,#060f1950),linear-gradient(90deg,#060f19e6 5%,#060f1977 70%,#060f19); }
+  .fw-scene { top: 36%; transform: translateY(-47%); }
+  .event-desk .fw-intro h1 { font-size: 35px; margin-bottom: 7px; }
+  .fw-intro p { font-size: 13px; line-height: 1.38; }
+  .fw-panel { padding: 10px 13px; min-height: 194px; }
+  .fw-hint { margin-top: 7px; }
+  .event-desk .fw-panel h2 { margin: 6px 0 8px; font-size: 20px; }
+  .fw-tabs button { min-height: 44px; }
+  .fw-board { margin: 8px 0; }
+  .fw-roles button { min-height: 46px; }
+  .fw-panel .fw-try { margin-top: 8px; }
 }
-@media (max-width: 750px) and (max-height: 485px) {
-  .fm-role-header .desk-header-inner { min-height: 44px; }
-  .fm-role-intro h1 { font-size: 24px; }
-  .fm-role-intro .fm-role-lead { font-size: 12px; margin-bottom: 5px; }
-  .event-desk .fm-role-option { height: 65px; }
-  .fm-role-option-copy > span { display: none; }
-  .fm-role-footer p { display: none; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .event-desk .fm-role-option { transition: none; }
-}
-
-
-/* Web-only welcome animation — 3x original timings.
-   0–450 ms: question fades in near screen center.
-   450–1650 ms: question glides into position.
-   1650–2550 ms: all three role options fade in together over 900 ms.
-   Animations use transforms/opacity so the first page remains scroll-locked. */
-.fm-role-intro { text-align: center; }
-.fm-role-intro h1 {
-  --fm-question-start: clamp(95px, 23dvh, 245px);
-  margin-bottom: clamp(18px, 3vh, 28px);
-  transform-origin: center center;
-  text-align: center;
-  animation: fm-question-arrive 1650ms linear both;
-}
-.fm-role-options {
-  animation: fm-role-options-appear 900ms ease-out 1650ms both;
-}
-.fm-role-footer {
-  justify-content: center;
-  text-align: center;
-  animation: fm-role-options-appear 900ms ease-out 1830ms both;
-}
-.fm-role-footer p { max-width: 100%; text-align: center; }
-.event-desk .fm-role-browse { justify-content: center; }
-.event-desk .fm-role-option {
-  align-items: center;
-  text-align: center;
-}
-.fm-role-option-icon { margin-inline: auto; }
-.fm-role-option-copy { text-align: center; }
-.fm-role-option-cta { justify-content: center; gap: 10px; text-align: center; }
-@keyframes fm-question-arrive {
-  0% {
-    opacity: 0;
-    transform: translate3d(0, var(--fm-question-start), 0);
-    animation-timing-function: ease-out;
+/* Keep the roles on screen on a rotated phone as well. */
+@media (min-width: 640px) and (max-height: 550px) {
+  .fm-role-header .desk-header-inner { min-height: 50px; padding-inline: max(16px,env(safe-area-inset-left)) max(16px,env(safe-area-inset-right)); }
+  .fm-role-header .desk-brand > .desk-logo-art { width: 82px; }
+  .fm-role-header .desk-brand > .desk-controller-word { font-size: 17px; }
+  .fm-welcome {
+    width: min(100%, 1040px); grid-template-columns: minmax(0,1fr) minmax(295px,1fr);
+    min-height: 0; grid-template-rows: auto auto; gap: 12px 20px;
+    padding: 12px max(14px,env(safe-area-inset-right)) max(10px,env(safe-area-inset-bottom)) max(14px,env(safe-area-inset-left));
   }
-  27.2727% {
-    opacity: 1;
-    transform: translate3d(0, var(--fm-question-start), 0);
-    animation-timing-function: cubic-bezier(.2, .75, .25, 1);
-  }
-  100% {
-    opacity: 1;
-    transform: translate3d(0, 0, 0);
-  }
-}
-@keyframes fm-role-options-appear {
-  from { opacity: 0; visibility: hidden; }
-  to { opacity: 1; visibility: visible; }
-}
-@media (max-width: 750px) {
-  .fm-role-intro h1 { --fm-question-start: clamp(95px, 23dvh, 210px); }
-  .event-desk .fm-role-option { text-align: center; }
-  .fm-role-option-copy { text-align: center; }
-  .fm-role-option-cta { justify-content: center; }
-  .fm-role-footer p { max-width: 100%; }
-}
-@media (prefers-reduced-motion: reduce) {
-  .fm-role-intro h1,
-  .fm-role-options,
-  .fm-role-footer {
-    animation: none !important;
-    opacity: 1 !important;
-    visibility: visible !important;
-    transform: none !important;
-  }
+  .fw-art { inset: 0 -10% 0 20%; height: auto; min-height: 0; }
+  .fw-art::after { background: linear-gradient(90deg,#060f19, #060f1940 90%, #060f19),linear-gradient(0deg,#060f19, transparent); }
+  .fw-scene { top: 35%; transform: translateY(-45%); }
+  .event-desk .fw-intro h1 { font-size: clamp(35px,5vw,44px); margin-bottom: 9px; }
+  .fw-intro p { font-size: 14px; line-height: 1.35; }
+  .fw-preview { grid-column: 2; grid-row: 1 / 3; margin: 0; justify-self: end; }
+  .fw-tabs { padding: 0 4px; }
+  .fw-tabs button { min-height: 44px; font-size: 12px; gap: 5px; }
+  .fw-tabs button svg { width: 15px; }
+  .fw-panel { padding: 12px 13px; min-height: 202px; }
+  .fw-choices { gap: 7px; }
+  .fw-choices button { min-height: 44px; }
+  .fw-hint { margin-top: 8px; font-size: 12px; }
+  .event-desk .fw-panel h2 { margin: 6px 0 9px; font-size: 21px; }
+  .fw-teams, .fw-draw { font-size: 13px; min-height: 58px; }
+  .fw-board { margin: 9px 0; }
+  .fw-board div { font-size: 15px; }
+  .fw-board strong, .fw-board b { font-size: 41px; }
+  .fw-controls button { font-size: 12px; }
+  .fw-roles { gap: 7px; }
+  .fw-roles button { min-height: 46px; padding: 4px; font-size: 13px; }
+  .fw-next a { margin-top: 0; font-size: 12px; }
 }
 
 /* Quick navigation into the dedicated venue social page. */

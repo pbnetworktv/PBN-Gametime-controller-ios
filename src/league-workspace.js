@@ -66,8 +66,9 @@
   }
   function card(e){
     const remaining=e.entries.filter(r=>!r.checkedIn).length;
+    const register=e.published?'<a class="secondary" href="/game-time/app/events/community/'+encodeURIComponent(e.id)+'/register">Register team</a>':'';
     const hostRequest=e.stage==='Draft'?'<button type="button" class="secondary" data-route="field-bookings" data-booking-league="'+esc(selected)+'" data-booking-draft="'+esc(e.id)+'">Host agreement</button>':'';
-    return '<article class="lw-card"><small>'+esc(e.stage)+'</small><h3>'+esc(e.name)+'</h3><p>'+esc(date(e.date))+' · '+esc(e.venue)+'</p><p>'+esc(e.divisions.map(d=>d.name).join(', '))+'</p><p>'+e.entries.length+' of '+e.capacity+' entries registered'+(e.stage==='Check-in'?' · '+remaining+' awaiting check-in':'')+'</p>'+action(e)+hostRequest+'</article>';
+    return '<article class="lw-card"><small>'+esc(e.stage)+'</small><h3>'+esc(e.name)+'</h3><p>'+esc(date(e.date))+' · '+esc(e.venue)+'</p><p>'+esc(e.divisions.map(d=>d.name).join(', '))+'</p><p>'+e.entries.length+' of '+e.capacity+' entries registered'+(e.stage==='Check-in'?' · '+remaining+' awaiting check-in':'')+'</p><div class="lw-actions">'+action(e)+hostRequest+register+'</div></article>';
   }
   function overview(){
     const priorities=['Live','Check-in','Upcoming','Draft'];
@@ -106,6 +107,14 @@
       (!pay.enabled?'Paid checkout is awaiting PayPal approval.':connected?'PayPal connected':pay.state==='PENDING'?'Connection pending':'Connect your PayPal business account')+'</strong>'+
       (!pay.enabled?'<p>You can set entry fees while preparing a tournament. Free registration is available.</p>':
       '<div class="lw-actions">'+(connected?btn('DISCONNECT','Disconnect account'):btn('CONNECT',pay.state==='PENDING'?'Restart connection':'Connect PayPal','','primary'))+(pay.state==='PENDING'||connected?btn('CHECK','Check connection'):'')+'</div>')+'</article>';
+  }
+  function divisionStandings(e){
+    const rows=e.standings||[];
+    if(!rows.length)return '';
+    return '<section class="lw-row"><h3>Division standings</h3>'+rows.map(d=>
+      '<details><summary>'+esc(e.divisions.find(item=>item.id===d.divisionId)?.name||d.divisionId)+'</summary>'+
+      '<ol>'+d.teams.map(t=>'<li><strong>'+esc(t.name)+'</strong> · '+t.matchWins+' wins · '+t.pointsScored+' points for · '+t.pointsConceded+' against · '+Math.round(t.activeGameMs/60000)+' min</li>').join('')+'</ol></details>'
+    ).join('')+'</section>';
   }
   function openDrawDialog(ev,entry,send=request,updated=load) {
     const url='/api/game-time/player/community-events/'+encodeURIComponent(ev.id);
@@ -182,8 +191,12 @@
   function entries(e){
     return '<h3>'+esc(e.name)+'</h3><p>'+e.entries.length+' registered · '+e.entries.filter(r=>r.checkedIn).length+' checked in</p>'+
       (e.entries.map(r=>'<article class="lw-row"><strong>'+esc(r.name)+'</strong><p>'+esc(e.divisions.find(d=>d.id===r.divisionId)?.name)+' · '+esc(r.payment.toLowerCase())+'</p>'+
+      (r.kind==='TEAM'?'<details><summary>Players and pit staff</summary><p>Players · '+esc((r.players||[]).join(', ')||'None')+'</p><p>Pit staff · '+esc((r.staff||[]).join(', ')||'None')+'</p></details>':'')+
       (e.ranked && r.payment!=='PAID' && e.divisions.some(d=>d.id===r.divisionId && d.fee?.amountCents>0)?btn('pay-entry','Payment received',r.id):'')+
-      (r.checkedIn?'✓ Checked in':btn('checkin','Check in',r.id))+'</article>').join('')||'<p>No registrations yet.</p>')+'<details class="lw-row"><summary>Add manual entry</summary><form data-lw-manual><label>Division<select name="divisionId">'+e.divisions.map(d=>option(d.id,d.name,'')).join('')+'</select></label><label>Entry name<input name="name" minlength="2" maxlength="80" required></label><label>Reason for manual registration<input name="reason" maxlength="500" required></label><button>Add entry</button></form></details>'+btn('schedule',e.schedulePublished?'Rebuild tournament schedule':'Generate tournament schedule',e.id,'primary')+eventControl(e,'Open tournament workspace');
+      (r.checkedIn?'✓ Checked in':btn('checkin','Check in',r.id))+'</article>').join('')||'<p>No registrations yet.</p>')+'<details class="lw-row"><summary>Add manual entry</summary><form data-lw-manual><label>Division<select name="divisionId">'+e.divisions.map(d=>option(d.id,d.name,'')).join('')+'</select></label><label>Entry name<input name="name" minlength="2" maxlength="80" required></label><label>Reason for manual registration<input name="reason" maxlength="500" required></label><button>Add entry</button></form></details>'+
+      '<p class="lw-schedule-note">'+(e.schedulePublished?'The tournament schedule is published. You can rebuild it before play starts.':'Generate the prelim schedule from registered and manually entered teams.')+'</p>'+
+      btn('schedule',e.schedulePublished?'Rebuild tournament schedule':'Generate tournament schedule',e.id,'primary')+
+      divisionStandings(e)+eventControl(e,'Open tournament workspace');
   }
   function results(e){
     const d=e.divisions.find(d=>d.id===division)||e.divisions[0];

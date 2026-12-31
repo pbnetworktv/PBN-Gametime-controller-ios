@@ -51,17 +51,31 @@ export function mountFieldScreen({root=document.getElementById('fieldScreen'),fe
     if(!connected&&holding)release();
     if(!holding){button.disabled=!connected||!board.canTowel||!!pending||hold.active;timeoutButton.disabled=!connected||!board.canTimeout||!!pending||hold.active;}
     let game=board.gameMs,brk=board.breakMs;
-    if(board.anchor){const asOf=connected?Date.now()+serverOffset:Math.min(Date.now()+serverOffset,board.operatorAt||board.serverNow);const ms=Math.max(0,board.anchor.startingMs-(asOf-board.anchor.startedAt));if(board.anchor.kind==='game')game=ms;else brk=ms;}
+    if(board.anchor){const asOf=connected?Date.now()+serverOffset:Math.min(Date.now()+serverOffset,board.operatorAt||board.serverNow);const ms=Math.max(0,board.anchor.startingMs-Math.max(0,asOf-board.anchor.startedAt));if(board.anchor.kind==='game')game=ms;else brk=ms;}
     $('gameClock').textContent=board.raceTo?'RACE TO '+board.raceTo:clock(game);
     $('breakClock').textContent='BREAK '+clock(brk);
     if(pending&&(board.lastTowel?.id===pending||board.lastTimeout?.id===pending)){notice(control==='TIMEOUT'?'TIMEOUT CONFIRMED — break extended.':'TOWEL CONFIRMED — referee decides the point.');pending=null;}
     else if(pending&&Date.now()-pendingSince>5500){pending=null;notice('Request not confirmed. Call the referee.');}
   }
+  // Estimate the server clock at the midpoint of the fastest recent poll.
+  // Never let a slow reply move a running clock backward by the full latency.
+  const samples = [];
+  function clockOffset(sent, received, server) {
+    if (!Number.isFinite(server)) return 0;
+    const delay = Math.max(0, received - sent);
+    const offset = server - received + Math.min(delay / 2, 250);
+    if (samples.length && (received - samples.at(-1).at > 5000 ||
+        Math.abs(samples.at(-1).offset - offset) > 3000)) samples.length = 0;
+    samples.push({at:received, delay, offset});
+    if (samples.length > 5) samples.shift();
+    return samples.reduce((a,b) => a.delay < b.delay ? a : b).offset;
+  }
   async function poll(){
+    const sentAt = Date.now();
     try{
       const next=await request();if(closed)return;
       if(board&&(next.pointKey!==board.pointKey||!(control==='TIMEOUT'?next.canTimeout:next.canTowel))&&holding)release();
-      board=next;receivedAt=Date.now();serverOffset=next.serverNow-Date.now();
+      board=next;receivedAt=Date.now();serverOffset=clockOffset(sentAt,receivedAt,next.serverNow);
       win.document.body.classList.toggle('phone',board.role==='TOWEL');$('towelArea').hidden=board.role!=='TOWEL';
       $('eventName').textContent=board.eventName;$('phase').textContent=board.phase.replaceAll('_',' ');
       $('scoreboard').innerHTML=board.active?[board.active.left,board.active.right].map(team=>'<section class="team"><h2>'+escape(team.name)+'</h2><strong class="score">'+escape(team.score)+'</strong></section>').join(''):'<p>No match loaded</p>';

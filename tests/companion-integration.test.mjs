@@ -292,7 +292,11 @@ async function openTournament(h){
 test('commissioner imports a private tournament without publishing it', async t => {
   const harness=await controllerHarness(leagueSetup);t.after(harness.close);
   const doc=harness.window.document;await openTournament(harness);
-  for(const [id,value] of Object.entries({newEventName:'Private Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventTeams:'Alpha\nBravo\nCharlie\nDelta',newEventField:'2'}))doc.getElementById(id).value=value;
+  for(const [id,value] of Object.entries({newEventName:'Private Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00'}))doc.getElementById(id).value=value;
+  doc.querySelector('#eventStartDate').dispatchEvent(new harness.window.Event('change',{bubbles:true}));
+  doc.querySelector('[data-plan-manual]').value='Alpha\nBravo\nCharlie\nDelta';
+  doc.querySelector('[data-plan-fields]').value=doc.querySelector('[data-plan-key=fieldNames]').value='Field 1, Field 2';
+  doc.querySelector('[data-plan-key=matchesPerTeam]').value=doc.querySelector('[data-plan-key=matchesPerDay]').value='3';
   const venue=doc.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
   assert.equal(doc.getElementById('newEventRegistration-competitionType').value,'PRACTICE');doc.querySelector('[data-action="create-local-event"]').click();await settle();
   assert.equal(harness.api.state.event.visibility,'PRIVATE');assert.equal(harness.api.state.teams.length,4);
@@ -338,6 +342,7 @@ test('registration-first tournament retains timing rules and initializes a match
  const h=await controllerHarness(leagueSetup);t.after(h.close);const d=h.window.document;
  await openTournament(h);
  for(const [id,value] of Object.entries({newEventName:'Registration Cup',eventStartDate:'2030-06-05',newEventStartTime:'09:00',newEventMatchMinutes:'12',newEventBreakSeconds:'90',newEventBetweenMatchesSeconds:'240',newEventTimeoutSeconds:'45',newEventTimeoutsPerTeam:'2'}))d.getElementById(id).value=value;
+ d.querySelector('#eventStartDate').dispatchEvent(new h.window.Event('change',{bubbles:true}));
  const venue=d.getElementById('eventVenue');venue.innerHTML='<option value="Home Field">Home Field</option>';venue.value='Home Field';
  assert.equal(d.getElementById('newEventRegistration-competitionType').value,'PRACTICE');d.querySelector('[data-action="create-local-event"]').click();await settle();
  const s=h.api.state;assert.equal(s.teams.length,0);assert.equal(s.schedule.length,0);assert.equal(s.event.matchTerms.matchMinutes,12);assert.equal(s.scheduleDraft.matchMinutes,16);

@@ -15,7 +15,7 @@ const score = (harness, side) => harness.window.document.querySelector('.arena-t
 
 test('first-run role selection leads to optional walkthroughs in Settings', async t => {
   const h = await controllerHarness(undefined,{startRole:null}); t.after(h.close);
-  assert.ok(h.window.document.querySelector('.fm-role-intro'));
+  assert.ok(h.window.document.querySelector('.fm-welcome'));
   assert.equal(h.window.document.querySelector('dialog').open,false);
   click(h,'[data-start-role="league"]');await settle();
   h.api.route('settings'); click(h, '[data-learning-action="hub"]');

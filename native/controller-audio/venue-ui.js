@@ -20,7 +20,7 @@ button:focus-visible,input:focus-visible{outline:3px solid #b6eb6e;outline-offse
 [data-talk][aria-pressed=true]{background:#ab1327;border-color:#ff7081;color:#fff}svg{width:17px;height:20px}
 meter{width:48px;height:10px}section{padding:12px;background:#111f29;border:1px solid #445862;border-radius:10px;margin-top:6px;max-width:32rem}
 h3{margin:0 0 8px;font:700 1rem system-ui}p{margin:6px 0}label{display:grid;grid-template-columns:1fr auto;align-items:center;gap:5px;margin:10px 0}
-input{grid-column:1/-1;width:100%;margin:0;accent-color:#b7d884}small{color:#c6d1d4}p:empty{display:none}[hidden]{display:none!important}
+input{grid-column:1/-1;width:100%;height:44px;min-width:0;touch-action:none;cursor:pointer;margin:0;accent-color:#b7d884}small{color:#c6d1d4}p:empty{display:none}[hidden]{display:none!important}
 `;
 const browserNote = "Live PA requires the updated iPhone app. This browser cannot keep microphone audio on an external speaker.";
 
@@ -137,6 +137,37 @@ export function mountVenueAudio(host, { native = null, authorized, testBuzzer, s
     if (supported) void native.venueSettings({...prefs,scope}).catch(e=>status(e.message));
     onMusic(prefs.music * (activeHold ? prefs.duck : 1));
   }
+  // Capture horizontal drags inside the scrolling iPhone controller. Keyboard
+  // and assistive input still use the browser's native range input event.
+  for (const slider of dom.querySelectorAll('input[type="range"]')) {
+    let pointer = null;
+    function move(e) {
+      if (pointer !== e.pointerId || !allowed()) return;
+      const rect = slider.getBoundingClientRect();
+      if (!rect.width) return;
+      const next = Math.round(100 * Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width)));
+      if (next === Number(slider.value)) return;
+      slider.value = String(next);
+      slider.dispatchEvent(new Event("input", {bubbles:true}));
+    }
+    slider.addEventListener("pointerdown", e => {
+      if (pointer !== null || e.button !== 0 || !allowed() || !slider.setPointerCapture) return;
+      try { slider.setPointerCapture(e.pointerId); } catch { return; }
+      pointer = e.pointerId;
+      e.preventDefault();
+      e.stopPropagation();
+      slider.focus({preventScroll:true});
+      move(e);
+    }, options);
+    slider.addEventListener("pointermove", move, options);
+    for (const name of ["pointerup","pointercancel","lostpointercapture"]) {
+      slider.addEventListener(name, e => {
+        if (pointer !== e.pointerId) return;
+        if (name === "pointerup") move(e);
+        pointer = null;
+      }, options);
+    }
+  }
   dom.addEventListener("input",e=>{
     if (!allowed() || e.target.tagName !== "INPUT") return;
     prefs[e.target.name] = Number(e.target.value)/100;
@@ -182,6 +213,6 @@ export function mountVenueAudio(host, { native = null, authorized, testBuzzer, s
     for (const handle of nativeListeners) void handle.remove();
     if (native?.closeVenue) void native.closeVenue({scope}).catch(()=>{});
     dom.replaceChildren();
-    onMusic(1);
+    onMusic(prefs.music);
   };
 }

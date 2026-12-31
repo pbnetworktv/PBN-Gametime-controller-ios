@@ -187,6 +187,7 @@ export function commitPointDraft(controller, { at } = {}) {
     : scoringTeamId === match.leftPhysicalTeamId ? "left" : "right";
   const decision = {
     at: at ?? draft.at ?? null,
+    ...(current.practiceStart ? {practiceStart: copy(current.practiceStart)} : {}),
     pointId: draft.id,
     matchId: draft.matchId,
     kind: draft.kind,

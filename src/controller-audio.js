@@ -153,13 +153,17 @@ export function createControllerAudio({
   clearTimer = globalThis.clearTimeout,
   onError = () => {}
 } = {}) {
+  const decodedCues = new Map();
   const buffers = new Map();
   function loadBuffer(context, asset) {
     if (!buffers.has(asset)) {
       const pending = fetch('./' + asset).then(response => {
         if (!response.ok) throw failure('Could not load ' + asset);
         return response.arrayBuffer();
-      }).then(bytes => context.decodeAudioData(bytes)).catch(error => {
+      }).then(bytes => context.decodeAudioData(bytes)).then(buffer => {
+        decodedCues.set(asset,buffer);
+        return buffer;
+      }).catch(error => {
         buffers.delete(asset);
         throw error;
       });
@@ -173,6 +177,60 @@ export function createControllerAudio({
     return getContext ? createBufferChannel(getContext, loadBuffer, media, setTimer, clearTimer) : media;
   }
   const voice = channel(), cue = channel(), test = channel();
+  // Render ticks can stall while persisting a match. Queue the final nine
+  // beeps against the same deadline, independently of speech and the horn.
+  let countdown, countdownRetrying = false;
+  function cancelCountdown() {
+    if (!countdown) return;
+    for (const node of countdown.nodes) {
+      node.onended = null;
+      try { node.stop(); } catch {}
+      node.disconnect();
+    }
+    countdown.output.disconnect();
+    countdown = null;
+  }
+  function scheduleCountdown(ms, name, last) {
+    const asset = 'audio/' + name + '.mp3';
+    if (native || !getContext || ms <= 0 || ms > 12000) { cancelCountdown(); return false; }
+    const context = getContext();
+    if (!context || context.state !== 'running') { cancelCountdown(); return false; }
+    const buffer = decodedCues.get(asset);
+    if (!buffer) {
+      cancelCountdown();
+      if (!buffers.has(asset) && ms > 10000 && !countdownRetrying) {
+        countdownRetrying = true;
+        void loadBuffer(context,asset).catch(()=>{}).finally(()=>{countdownRetrying=false;});
+      }
+      return false;
+    }
+    const now = context.currentTime, end = now + ms / 1000;
+    if (countdown?.asset === asset && Math.abs(end - countdown.end) < .08) {
+      if (now >= countdown.readVolumeAt) {
+        countdown.output.gain.value = venuePreferences().announcement;
+        countdown.readVolumeAt = now + .25;
+      }
+      return true;
+    }
+    cancelCountdown();
+    try {
+      const output = context.createGain(), nodes = new Set();
+      countdown = {asset,end,output,nodes,readVolumeAt:now+.25};
+      output.gain.value = venuePreferences().announcement;
+      output.connect(context.destination);
+      for (let second = Math.min(9, Math.ceil(ms / 1000)); second > 0; --second) {
+        if (second === last) continue;
+        if (end - second < now - .15) { cancelCountdown(); return false; }
+        const node = context.createBufferSource();
+        nodes.add(node);
+        node.buffer = buffer;
+        node.connect(output);
+        node.onended = () => { nodes.delete(node); node.disconnect(); };
+        node.start(Math.max(now, end - second));
+      }
+      return true;
+    } catch { cancelCountdown(); return false; }
+  }
   let utteranceJob = null;
   let queue = [];
   let active = null;
@@ -298,7 +356,8 @@ export function createControllerAudio({
   }
   return {
     say,
-    stop: () => { test?.stop(); return clearAnnouncements(true); },
+    scheduleCountdown, cancelCountdown,
+    stop: () => { cancelCountdown(); test?.stop(); return clearAnnouncements(true); },
     stopSpeech: () => clearAnnouncements(),
     prepare: (countdownName = "field-reference-beep") => {
       if (native) return native.prepare().catch(error => report(error, "PA audio setup"));
