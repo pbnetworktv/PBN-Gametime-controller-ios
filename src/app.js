@@ -1191,6 +1191,7 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
       const code = error?.code || error?.error || error?.name;
       let reason = "playback failed";
       if (["not-allowed", "NotAllowedError"].includes(code)) reason = "the device blocked playback";
+      else if (code === "FEMALE_VOICE_UNAVAILABLE") reason = "select or install a female English voice on this device";
       else if (code === "PLAYBACK_TIMEOUT") reason = "playback timed out";
       else if (["UNAVAILABLE", "voice-unavailable", "language-unavailable", "synthesis-unavailable"].includes(code)) reason = "the device voice was unavailable";
       else if (["AUDIO_SESSION_ERROR", "audio-busy", "audio-hardware"].includes(code)) reason = "the audio output was unavailable";

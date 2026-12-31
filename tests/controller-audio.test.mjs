@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createControllerAudio, VOICE_ASSETS } from "../src/controller-audio.js";
+import { createControllerAudio } from "../src/controller-audio.js";
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 const error = (code) => Object.assign(new Error(code), { code });
@@ -46,6 +46,7 @@ function webHarness({ delayedPlay = false } = {}) {
   let nextTimer = 0;
   let currentUtterance = null;
   const speech = {
+    getVoices: () => [{name:"Alex",lang:"en-US"},{name:"Samantha",lang:"en-US"}],
     paused: false, cancellations: 0,
     speak(utterance) { spoken.push(utterance); currentUtterance = utterance; },
     cancel() { this.cancellations += 1; currentUtterance = null; },
@@ -93,26 +94,19 @@ function webHarness({ delayedPlay = false } = {}) {
   return { options, players, timers, spoken, speech, endSpeech, fireTimer };
 }
 
-test("six native announcements use four original recordings and two TTS fallbacks, waiting for each completion", async () => {
+test("all native calls use the same speech queue and wait for completion", async () => {
   const h = nativeHarness();
   const audio = createControllerAudio({ native: h.native, createAudio: () => { throw new Error("Native playback must not use HTML audio"); } });
   await audio.prepare();
-  const announcements = [
-    ["Base", "audio/voice-base.mp3"],
-    ["Point approved", "audio/voice-point-approved.mp3"],
-    ["Point reversed", "audio/voice-point-reversed.mp3"],
-    ["No points", null],
-    ["Game started", null],
-    ["Game stopped", "audio/voice-game-stopped.mp3"]
-  ];
-  const results = announcements.map(([text], index) => audio.say(text, { interrupt: index === 0 }));
+  const announcements = ["Base","Point approved","Point reversed","No points","Game started","Game stopped","Towel","Team timeout","2 minutes 15 seconds"];
+  const results = announcements.map((text, index) => audio.say(text, { interrupt: index === 0 }));
   await settle();
   assert.equal(h.calls.filter(call => call.method === "play" || call.method === "speak").length, 1);
-  for (const [index, [text, asset]] of announcements.entries()) {
-    const channel = asset ? "voice" : "speech";
+  for (const [index, text] of announcements.entries()) {
+    const channel = "speech";
     const job = h.pending.get(channel);
     assert.ok(job, `${text} has not started`);
-    assert.deepEqual(job.options, asset ? { asset, channel: "voice", volume: 1 } : { text, rate: .86, volume: 1 });
+    assert.deepEqual(job.options, { text, rate: .86, volume: 1 });
     let finished = false;
     void results[index].then(() => { finished = true; });
     await settle();
@@ -121,12 +115,12 @@ test("six native announcements use four original recordings and two TTS fallback
     assert.equal(await results[index], true);
     await settle();
   }
-  assert.equal(h.calls.filter(call => call.method === "play").length, 4);
-  assert.equal(h.calls.filter(call => call.method === "speak").length, 2);
+  assert.equal(h.calls.filter(call => call.method === "play").length, 0);
+  assert.equal(h.calls.filter(call => call.method === "speak").length, announcements.length);
   assert.equal(h.pending.size, 0);
 });
 
-test("interrupting an announcement discards stale queued work without synthesizing the cancelled recording", async () => {
+test("interrupting an announcement discards stale queued work without speaking the stale result", async () => {
   const h = nativeHarness();
   const failures = [];
   const audio = createControllerAudio({ native: h.native, onError: failure => failures.push(failure) });
@@ -136,9 +130,9 @@ test("interrupting an announcement discards stale queued work without synthesizi
   const replacement = audio.say("Point reversed");
   assert.deepEqual(await Promise.all([first, stale]), [false, false]);
   await settle();
-  assert.equal(h.pending.get("voice").options.asset, VOICE_ASSETS["point reversed"]);
-  assert.equal(h.calls.filter(call => call.method === "speak").length, 0);
-  h.finish("voice");
+  assert.equal(h.pending.get("speech").options.text, "Point reversed");
+  assert.equal(h.calls.filter(call => call.method === "speak").length, 2);
+  h.finish("speech");
   assert.equal(await replacement, true);
   assert.deepEqual(failures, []);
 });
@@ -151,7 +145,7 @@ test("cue playback stays independent of voices and is cancelled only by a full s
   const horn = audio.playCue("game-start-horn");
   const cancelledHorn = assert.rejects(horn, { code: "CANCELLED" });
   assert.equal(h.pending.get("cue").options.asset, "audio/game-start-horn.mp3");
-  assert.ok(h.pending.has("voice"), "The horn must not cut off the point result");
+  assert.ok(h.pending.has("speech"), "The horn must not cut off the point result");
   await audio.stopSpeech();
   assert.equal(await decision, false);
   assert.ok(h.pending.has("cue"), "Flushing obsolete voice must leave the horn playing");
@@ -160,42 +154,35 @@ test("cue playback stays independent of voices and is cancelled only by a full s
   assert.equal(h.pending.size, 0);
 });
 
-test("a native recording failure falls back once, while system interruption never replays the announcement", async () => {
-  const h = nativeHarness();
-  const failures = [];
-  const audio = createControllerAudio({ native: h.native, onError: failure => failures.push(failure) });
-  const approved = audio.say("Point approved");
+test("a failed voice still allows the post-call signal and never replays a different voice", async () => {
+  const h = nativeHarness(), failures = [];
+  const audio = createControllerAudio({native:h.native,onError:error=>failures.push(error.code)});
+  const call = audio.say("Base",{beeps:1});
   await settle();
-  h.finish("voice", error("ASSET_NOT_FOUND"));
+  h.finish("speech",error("FEMALE_VOICE_UNAVAILABLE"));
   await settle();
-  assert.equal(h.pending.get("speech").options.text, "Point approved");
-  h.finish("speech");
-  assert.equal(await approved, true);
-  const stopped = audio.say("Game stopped");
-  await settle();
-  h.finish("voice", error("INTERRUPTED"));
-  assert.equal(await stopped, false);
-  assert.equal(h.calls.filter(call => call.method === "speak").length, 1);
-  assert.deepEqual(failures, []);
+  assert.equal(h.pending.get("voice").options.asset,"audio/field-reference-beep.mp3");
+  h.finish("voice");
+  assert.equal(await call,false);
+  assert.deepEqual(failures,["FEMALE_VOICE_UNAVAILABLE"]);
+  const stopped = audio.say("Game stopped",{beeps:1});
+  await settle(); h.finish("speech",error("INTERRUPTED"));
+  assert.equal(await stopped,false);
+  assert.equal(h.pending.size,0);
+  assert.equal(failures.length,1);
 });
 
-test("a browser media error after successful play triggers TTS fallback and preserves the announcement queue", async () => {
-  const h = webHarness();
-  const audio = createControllerAudio(h.options);
-  const first = audio.say("Point approved");
-  const second = audio.say("No points", { interrupt: false });
-  await settle();
-  assert.equal(h.players[0].src, "./audio/voice-point-approved.mp3");
-  h.players[0].fail();
-  await settle();
-  assert.deepEqual(h.spoken.map(utterance => utterance.text), ["Point approved"]);
-  h.endSpeech();
-  assert.equal(await first, true);
-  await settle();
-  assert.deepEqual(h.spoken.map(utterance => utterance.text), ["Point approved", "No points"]);
-  h.endSpeech();
-  assert.equal(await second, true);
-  assert.equal(h.timers.size, 0);
+test("browser uses the countdown voice for every call", async () => {
+  const h=webHarness(), audio=createControllerAudio(h.options);
+  const cues=["Base","Point approved","Point reversed","No points","Game started","Game stopped","Towel","Team timeout","1 minute 20 seconds","10 seconds"];
+  const results=cues.map(text=>audio.say(text,{interrupt:false}));
+  for(const text of cues){
+    assert.equal(h.spoken.at(-1).text,text);
+    assert.equal(h.spoken.at(-1).voice.name,"Samantha");
+    h.endSpeech();await settle();
+  }
+  assert.ok((await Promise.all(results)).every(Boolean));
+  assert.equal(h.timers.size,0);
 });
 
 test("web speech errors report failure and allow the following announcement to finish", async () => {
@@ -220,7 +207,8 @@ test("late muted unlock completion cannot pause a newer web announcement", async
   const preparing = audio.prepare();
   const voice = h.players[0];
   const cue = h.players[1];
-  const result = audio.say("Base");
+  const result = audio.say("Base",{beeps:1});
+  h.endSpeech(); await settle();
   const pausesAfterStart = voice.pauses;
   voice.plays[0].resolve();
   cue.plays[0].resolve();
@@ -255,17 +243,17 @@ test('three announcement beeps finish before the next voice and cancellation sto
   const audio = createControllerAudio({ native: h.native, setTimer: fn => { delays.push(fn); return delays.length; } });
   const result = audio.say('Base', { beeps: 3 });
   const next = audio.say('Point reversed', { interrupt: false });
-  await settle(); h.finish('voice'); await settle();
+  await settle(); h.finish('speech'); await settle();
   for (let i = 0; i < 3; i++) {
     assert.equal(h.pending.get('voice').options.asset, 'audio/field-reference-beep.mp3');
     h.finish('voice'); await settle();
     if (i < 2) { delays.shift()(); await settle(); }
   }
   assert.equal(await result, true);
-  assert.equal(h.pending.get('voice').options.asset, VOICE_ASSETS['point reversed']);
-  h.finish('voice'); assert.equal(await next, true);
+  assert.equal(h.pending.get('speech').options.text, 'Point reversed');
+  h.finish('speech'); assert.equal(await next, true);
   const cancelled = audio.say('Game stopped', { beeps: 3 });
-  await settle(); h.finish('voice'); await settle(); h.finish('voice'); await settle();
+  await settle(); h.finish('speech'); await settle(); h.finish('voice'); await settle();
   await audio.stopSpeech(); delays.shift()(); await settle();
   assert.equal(await cancelled, false); assert.equal(h.pending.size, 0);
 });
@@ -300,7 +288,7 @@ test('PA failures identify the missed voice or the following beep and ignore int
   await settle(); h.finish('speech', error('AUDIO_SESSION_ERROR'));
   assert.equal(await speech, false);
   const timeout = audio.say('Team timeout', {beeps:3});
-  await settle(); h.finish('voice'); await settle();
+  await settle(); h.finish('speech'); await settle();
   h.finish('voice', error('PLAYBACK_TIMEOUT'));
   assert.equal(await timeout, false);
   const obsolete = audio.say('Base');
@@ -308,28 +296,16 @@ test('PA failures identify the missed voice or the following beep and ignore int
   assert.deepEqual(issues, [['“Game started” announcement','AUDIO_SESSION_ERROR'],['Beep after “Team timeout”','PLAYBACK_TIMEOUT']]);
 });
 
-test('preparation decodes upcoming official calls before playback and retries a failed warmup', async t => {
-  const seen = [];
-  const original = globalThis.fetch;
-  t.after(() => {globalThis.fetch = original;});
-  globalThis.fetch = async url => {
-    seen.push(url);
-    const ok = !url.includes('0030') || seen.filter(x=>x===url).length > 1;
-    return {ok,arrayBuffer:async () => new ArrayBuffer(1)};
-  };
-  let node;
-  const context = {decodeAudioData:async () => ({}), destination:{},
-    createGain:() => ({gain:{},connect(){},disconnect(){}}),
-    createBufferSource:() => (node={connect(){},disconnect(){},start(){}})};
+test("a missing female voice is reported, and later installed voices work without a reload", async () => {
   const h=webHarness(), errors=[];
-  const audio=createControllerAudio({...h.options,getContext:() => context,onError:e=>errors.push(e)});
-  await audio.prepare();
-  assert.equal(new Set(seen).size,Object.keys(VOICE_ASSETS).length+1);
-  const first=audio.say('10 seconds');
-  h.endSpeech('synthesis-failed');await settle();node.onended();assert.equal(await first,true);
-  assert.equal(seen.filter(x=>x.endsWith('0010.mp3')).length,1);
-  const next=audio.say('30 seconds');
-  h.endSpeech('synthesis-failed');await settle();node.onended();assert.equal(await next,true);
-  assert.equal(seen.filter(x=>x.endsWith('0030.mp3')).length,2);
-  assert.deepEqual(errors,[]);
+  const voices=[{lang:"en-US",name:"Alex"}];
+  h.speech.getVoices=()=>voices;
+  const audio=createControllerAudio({...h.options,onError:e=>errors.push(e.code)});
+  assert.equal(await audio.say("10 seconds"),false);
+  assert.deepEqual(errors,["FEMALE_VOICE_UNAVAILABLE"]);
+  assert.equal(h.spoken.length,0);
+  voices.push({lang:"en-AU",name:"Karen"});
+  const call=audio.say("Base");
+  assert.equal(h.spoken[0].voice.name,"Karen");
+  h.endSpeech();assert.equal(await call,true);
 });

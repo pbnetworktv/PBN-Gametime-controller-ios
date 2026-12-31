@@ -233,15 +233,18 @@ public class PBNControllerAudioPlugin: CAPPlugin, CAPBridgedPlugin, AVSpeechSynt
             }
             self.cancelSpeech(code: "CANCELLED", message: "Speech was replaced.")
             let next = AVSpeechUtterance(string: text)
+            let english = AVSpeechSynthesisVoice.speechVoices().filter {
+                $0.language.lowercased().hasPrefix("en-") && ($0.gender == .female || $0.name == "Samantha")
+            }
             let standard = AVSpeechSynthesisVoice(language: "en-US")
-            let available = AVSpeechSynthesisVoice.speechVoices().filter {
-                $0.language == "en-US" && ($0.gender == .female || $0.name == "Samantha")
+            guard let announcer = english.first(where: { $0.name == "Samantha" })
+                ?? english.first(where: { $0.language == "en-US" })
+                ?? english.first
+                ?? (standard?.gender == .female ? standard : nil) else {
+                call.reject("Install a female English voice for Field Manager.", "FEMALE_VOICE_UNAVAILABLE")
+                return
             }
-            if standard?.gender == .female {
-                next.voice = standard
-            } else {
-                next.voice = available.first(where: { $0.name == "Samantha" }) ?? available.first ?? standard
-            }
+            next.voice = announcer
             next.rate = min(AVSpeechUtteranceMaximumSpeechRate, max(AVSpeechUtteranceMinimumSpeechRate, AVSpeechUtteranceDefaultSpeechRate * Float(rate)))
             next.volume = Float(volume) * self.setting("announcement", 1)
             self.cancelPlayer(channel: "test", code: "CANCELLED", message: "Official announcement.")

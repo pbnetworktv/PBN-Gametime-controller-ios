@@ -1,18 +1,9 @@
 import { venuePreferences } from "@pbnetwork/controller-audio";
-export const VOICE_ASSETS = Object.freeze({
-  "30 seconds": "audio/break-time-0030.mp3",
-  "20 seconds": "audio/break-time-0020.mp3",
-  "10 seconds": "audio/break-time-0010.mp3",
-  "team timeout": "audio/voice-timeout.mp3",
-  base: "audio/voice-base.mp3",
-  "point approved": "audio/voice-point-approved.mp3",
-  "point reversed": "audio/voice-point-reversed.mp3",
-  "game stopped": "audio/voice-game-stopped.mp3"
-});
+
 
 export const isAudioCancellation = (error) => ["CANCELLED", "INTERRUPTED", "canceled", "interrupted"].includes(error?.code || error?.error);
 const failure = (message, code = "PLAYBACK_ERROR") => Object.assign(new Error(message), { code });
-const voiceKey = (text) => String(text).trim().replace(/[.!]+$/, "").toLowerCase();
+
 
 // Retain one media element per channel. Unlocking or changing a countdown sound
 // must never pause a newer voice or prevent a horn's completion from settling.
@@ -267,11 +258,15 @@ export function createControllerAudio({
         if (error?.code === "PLAYBACK_TIMEOUT") speech.cancel();
         if (error) reject(error); else resolve();
       };
-      utterance.lang = "en-US";
-      const voices = (speech.getVoices?.() || []).filter(v => /^en[-_]US$/i.test(v.lang));
-      const female = voices.find(v => /\bSamantha\b/i.test(v.name)) ||
-        voices.find(v => /\b(Ava|Allison|Susan|Joelle|Zira|Aria|Jenny|Female)\b/i.test(v.name));
-      if (female) utterance.voice = female;
+      const voices = (speech.getVoices?.() || []).filter(v => /^en(?:[-_]|$)/i.test(v.lang));
+      const female = v => /\b(Samantha|Ava|Allison|Susan|Joelle|Zira|Aria|Jenny|Female|Karen|Moira|Tessa|Serena|Fiona|Victoria|Siri Female|Hazel|Sonia|Michelle|Emma|Libby|Natasha|Salli|Joanna|Google US English)\b/i.test(v.name)
+        || /[-_]female(?:[-_]|$)/i.test(v.voiceURI || "");
+      const announcer = voices.find(v => /\bSamantha\b/i.test(v.name))
+        || voices.find(v => /^en[-_]US$/i.test(v.lang) && female(v))
+        || voices.find(female);
+      if (!announcer) return finish(failure("Install a female English voice", "FEMALE_VOICE_UNAVAILABLE"));
+      utterance.voice = announcer;
+      utterance.lang = announcer.lang;
       utterance.rate = .86;
       utterance.volume = venuePreferences().announcement;
       utterance.onend = () => finish();
@@ -283,39 +278,27 @@ export function createControllerAudio({
       } catch (error) { finish(error); }
     });
   }
-  function synthesize(text) {
+  // Use the same announcer for fixed calls, training and custom durations.
+  function announce({ text }) {
     return native ? native.speak({ text, rate: .86, volume: 1 }) : webSpeak(text);
-  }
-  function announce(job) {
-    const text = job.text;
-    const asset = VOICE_ASSETS[voiceKey(text)];
-    if (!asset) return synthesize(text);
-    // Keep the voice call independent of the 9-to-1 cue channel.
-    if (/^(10|20|30) seconds$/.test(voiceKey(text))) {
-      return synthesize(text).catch(error => {
-        if (active !== job || isAudioCancellation(error)) throw error;
-        return native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 8000);
-      });
-    }
-    const playback = native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 8000);
-    return Promise.resolve(playback).catch(error => {
-      if (active !== job || isAudioCancellation(error)) throw error;
-      return synthesize(text);
-    });
   }
   function pump() {
     if (active || stopCount || !queue.length) return;
     const job = queue.shift();
     active = job;
     let label = `“${job.text}” announcement`;
-    const finish = (error) => {
+    const finish = (error, spoken = true) => {
       if (active !== job) return;
       active = null;
-      job.resolve(!error);
+      job.resolve(!error && spoken);
       if (error) report(error, label);
       pump();
     };
-    try { Promise.resolve(announce(job)).then(async () => {
+    try { Promise.resolve(announce(job)).catch(error => {
+      if (!job.beeps || isAudioCancellation(error) || active !== job) throw error;
+      report(error, label);
+      return false;
+    }).then(async spoken => {
       for (let tick = 0; tick < job.beeps; tick += 1) {
         if (active !== job || stopCount) return;
         label = `Beep after “${job.text}”`;
@@ -323,7 +306,7 @@ export function createControllerAudio({
         await (native ? native.play({ asset, channel: "voice", volume: 1 }) : voice.play(asset, 1800));
         if (tick + 1 < job.beeps && active === job) await new Promise(resolve => setTimer(resolve, 100));
       }
-      finish();
+      finish(null, spoken !== false);
     }, finish).catch(finish); }
     catch (error) { finish(error); }
   }
@@ -361,14 +344,15 @@ export function createControllerAudio({
     stopSpeech: () => clearAnnouncements(),
     prepare: (countdownName = "field-reference-beep") => {
       if (native) return native.prepare().catch(error => report(error, "PA audio setup"));
+      speech?.getVoices?.(); // Start loading browser voices before the first call.
       const context = getContext?.();
       if (context) {
         // Fetch and decode short official cues before the clock needs them.
         // A failed preload is evicted by loadBuffer and retried on playback.
-        const assets = new Set([...Object.values(VOICE_ASSETS), "audio/field-reference-beep.mp3", `audio/${countdownName}.mp3`]);
+        const assets = new Set(["audio/field-reference-beep.mp3", `audio/${countdownName}.mp3`]);
         return Promise.allSettled([...assets].map(asset => loadBuffer(context, asset)));
       }
-      return Promise.all([voice.unlock(VOICE_ASSETS.base), cue.unlock(`audio/${countdownName}.mp3`)]);
+      return Promise.all([voice.unlock("audio/field-reference-beep.mp3"), cue.unlock(`audio/${countdownName}.mp3`)]);
     },
     testBuzzer: async () => {
       if (!test || active || cue.busy()) throw new Error("Wait for the official announcement to finish.");
