@@ -192,3 +192,37 @@ test('a captain timeout during the fade keeps the decoded song advancing underne
   // A delayed, valid timeout can still arrive after the cutoff.
   tick(69500);assert.deepEqual(starts,[0,70]);assert.equal(fetched.length,1);
 });
+
+test('return from background resumes the decoded house song at its offset only with break time left', async t => {
+  const original = {Audio:globalThis.Audio,document:globalThis.document,window:globalThis.window,fetch:globalThis.fetch};
+  globalThis.document = new EventTarget();
+  globalThis.window = {};
+  const starts = [];
+  let resumes = 0, loads = 0;
+  const context = {state:'running',currentTime:0,destination:{},
+    resume:async()=>{ resumes++; context.state='running'; },
+    createGain:()=>({connect(){},disconnect(){},gain:{cancelScheduledValues(){},setValueAtTime(){},setTargetAtTime(){},linearRampToValueAtTime(){}}}),
+    createBufferSource:()=>({connect(){},disconnect(){},start:(_,offset)=>starts.push(offset),stop(){}}),
+    decodeAudioData:async()=>({duration:100})};
+  globalThis.Audio=class {
+    canPlayType(){return 'probably'} play(){return Promise.resolve()} pause(){} load(){}
+    hasAttribute(name){return !!this[name]} removeAttribute(name){delete this[name]}
+  };
+  globalThis.fetch=async()=>({ok:true,arrayBuffer:async()=>new ArrayBuffer(1)});
+  const music=createBreakMusic({getContext:()=>context,load:async()=>{loads++;return {tracks:[{id:'a',playbackUrl:'a.mp3'}],house:['a'],victory:{}}}});
+  t.after(()=>{music.dispose();Object.assign(globalThis,original)});
+  const sync=(ms,phase='BREAK_RUNNING')=>music.sync('ranch','main',false,phase,ms);
+  sync(80000);music.unlock();await new Promise(r=>setImmediate(r));
+  context.currentTime=7;
+  document.hidden=true;document.dispatchEvent(new Event('visibilitychange'));
+  context.state='interrupted';music.suspend();
+  document.hidden=false;sync(44000);
+  assert.deepEqual(starts,[0]);
+  music.recover();music.recover();
+  assert.deepEqual(starts,[0,7]);assert.equal(resumes,1);assert.equal(loads,1);
+  music.suspend();sync(9500);music.recover();
+  music.suspend();sync(60000,'POINT_LIVE');music.recover();
+  music.suspend();sync(60000,'BREAK_PAUSED');music.recover();
+  assert.deepEqual(starts,[0,7]);
+  sync(60000);await new Promise(r=>setImmediate(r));assert.deepEqual(starts,[0,7,0]);
+});

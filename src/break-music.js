@@ -7,7 +7,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
   let audio, player, current, clipEnd = Infinity, playing = false, unlocked = false;
   let running = false, remaining = 0, volume = 1, calls = 0, blocked = false;
   let context, gain, fadeGain, fadeDeadline, source, disposed = false;
-  let resuming = false, nextResume = 0;
+  let resuming = false, nextResume = 0, suspended = false, attempt = 0;
   function resumeContext() {
     if (!context || !['suspended', 'interrupted'].includes(context.state) || resuming || Date.now() < nextResume) return;
     resuming = true;
@@ -54,6 +54,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
   }
   function pauseCurrent() {
     if (!current?.started) return;
+    attempt++;
     current.started = false;
     if (current.node) {
       current.offset += Math.max(0, context.currentTime - current.beganAt);
@@ -121,7 +122,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
   }
   function failedPlayback(token, error) {
     if (token !== generation || (error?.name === 'AbortError' && !current?.started)) return;
-    if (error?.name === 'NotAllowedError') { blocked = true; setPlaying(false); return; }
+    if (error?.name === 'NotAllowedError') { current.started = false; blocked = true; setPlaying(false); return; }
     failed.add(current.track.id);
     stopTrack();
     pump();
@@ -129,6 +130,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
   function play(token) {
     // Set before play() to avoid scheduling duplicate attempts while its promise is pending.
     const item = current;
+    const playId = ++attempt;
     item.started = true;
     if (item.buffer) {
       const node = context.createBufferSource();
@@ -149,7 +151,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
       return;
     }
     audio.play().catch(error => {
-      if (token !== generation || !item.started) return;
+      if (token !== generation || playId !== attempt || !item.started) return;
       if (error?.name === 'AbortError') { item.started = false; return; }
       failedPlayback(token,error);
     });
@@ -230,7 +232,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     } catch (error) { failedPlayback(token,error); }
   }
   function pump() {
-    if (!audio || !unlocked || !data || !running || remaining <= 10000 || blocked || disposed || document.hidden) return;
+    if (suspended || !audio || !unlocked || !data || !running || remaining <= 10000 || blocked || disposed || document.hidden) return;
     resumeContext();
     if (current) { if (current.ready && !current.started) play(generation); return; }
     const item = pick();
@@ -261,7 +263,25 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     if (blocked && current) current.started = false;
     blocked = false; pump();
   }
-  function visibility() { if (document.hidden) pauseCurrent(); }
+  function suspend() {
+    suspended = true;
+    pauseCurrent();
+    fadeDeadline = null;
+  }
+  function recover() {
+    if (disposed || document.hidden || !suspended) return;
+    suspended = false;
+    resuming = false;
+    nextResume = 0;
+    retryAt = 0;
+    failed.clear();
+    if (!unlocked) return;
+    blocked = false;
+    resumeContext();
+    scheduleFade();
+    pump();
+  }
+  function visibility() { if (document.hidden) suspend(); }
   document.addEventListener('visibilitychange',visibility);
   let requestSequence = 0;
   function sync(event, field, local, phase, ms) {
@@ -289,7 +309,7 @@ export function createBreakMusic({load, loadHls, getContext, onActive = (_playin
     pump();
   }
   return {
-    sync, unlock, clear,
+    sync, unlock, clear, suspend, recover,
     award(point,match) {
       if (!point?.scoringTeamId || point.matchId !== match?.id) return;
       const side = point.scoringTeamId === match.leftTeamId ? 'left' : point.scoringTeamId === match.rightTeamId ? 'right' : null;

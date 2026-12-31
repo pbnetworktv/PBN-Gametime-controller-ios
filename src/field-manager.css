@@ -397,3 +397,30 @@ body.event-desk .app-shell { max-width: 100%; overflow-x: clip; overscroll-behav
 .event-desk .fm-community-links{display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:9px}
 .event-desk .fm-community-links :is(a.primary,a.secondary){display:inline-flex;align-items:center;justify-content:center;min-height:42px;padding:9px 13px;text-decoration:none;white-space:nowrap}
 @media(max-width:700px){.event-desk .fm-community-links{width:100%;justify-content:flex-start}}
+
+/* Results scroll within the division, keeping the team's name and record visible. */
+.fm-division{min-width:0;width:100%;max-width:100%;margin:0 0 18px;background:white;border:1px solid #d8e1eb;border-radius:14px;overflow:hidden;box-sizing:border-box;color:#122440}
+.fm-division h2{margin:0;padding:12px 10px;font-size:19px}
+.fm-results{overflow-x:auto;max-width:100%;--team:clamp(102px,29vw,175px);font-variant-numeric:tabular-nums}
+.fm-results table{width:100%;border-spacing:0;border-collapse:separate;text-align:center;font-size:14px;color:#122440}
+.fm-results :is(th,td){padding:11px 4px;box-sizing:border-box;white-space:nowrap;text-align:center;min-width:50px;border:0;border-top:1px solid #dfe6ed;background:#fff}
+.fm-results tbody tr:nth-child(even)>*{background:#f5f8fc}
+.fm-results tr>:nth-child(1){position:sticky;left:0;z-index:1;min-width:var(--team);width:var(--team);max-width:var(--team);white-space:normal;overflow-wrap:anywhere;text-align:left;padding-left:7px;font-size:13px}
+.fm-results tr>:nth-child(2){position:sticky;left:var(--team);z-index:1;min-width:43px;box-shadow:1px 0 #dce4ee}
+.fm-results thead tr>th{background:#0d213c;color:white;font-size:11px;font-weight:700}
+.fm-results tbody th span{color:#61728b;margin-right:6px;font-size:11px}
+.fm-results td small{display:block;font-size:10px}
+.fm-results td{font-weight:600}
+.fm-results .pending{color:#93a1b2}
+.fm-results .result-Win{color:#156633}
+.fm-results .result-Loss{color:#ad2639}
+.fm-results .result-Live{color:#095cc2}
+@media(max-width:410px){.fm-results :is(th,td){min-width:45px;padding-inline:2px;font-size:12px}.fm-results thead tr>th{font-size:10px}.fm-results tr>:nth-child(2){min-width:38px}}
+.fm-division{container-type:inline-size}
+.fm-results{--team:clamp(102px,32cqw,175px)}
+.fm-results tr>:nth-child(2){min-width:42px}
+.fm-results tr>:nth-child(n+3):nth-child(-n+6){min-width:max(46px,calc((100cqw - var(--team) - 42px)/4))}
+.fm-results thead tr>th{font-size:11px}
+.fm-results tbody td{font-size:14px}
+.fm-results tbody th span{display:inline-block;min-width:12px;margin-right:2px}
+@container (max-width:365px){.fm-results thead tr>th{font-size:10px}}

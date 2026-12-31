@@ -1325,8 +1325,34 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
       return (await import(url.href)).default;
     }
   });
+  let returningToField = false, nativeInactive = false;
+  function suspendFieldAudio() {
+    returningToField = true;
+    breakMusic.suspend();
+  }
+  function restoreFieldAudio() {
+    if (!returningToField || nativeInactive || document.hidden || ndaGatePromise || !ndaApproved) return;
+    returningToField = false;
+    if (state.route !== 'live-controller' || !venueOperator()) {
+      breakMusic.clear();
+      breakMusic.recover();
+      return;
+    }
+    // Reacquire the iOS audio session, then use the current anchored clock.
+    const generation = accountGeneration;
+    const resume = () => {
+      if (document.hidden || returningToField) return;
+      if (generation !== accountGeneration) breakMusic.clear();
+      syncBreakMusic();
+      breakMusic.recover();
+    };
+    if (window.Capacitor?.isNativePlatform?.()) void unlockCueAudio().then(resume,resume);
+    else resume();
+  }
   function syncBreakMusic() {
+    if (nativeInactive || document.hidden || ndaGatePromise) return;
     if (state.route !== 'live-controller' || !venueOperator()) { breakMusic.clear(); return; }
+    if (returningToField) { restoreFieldAudio(); return; }
     const c = state.controller;
     const field = state.event.fieldId || state.event.matchTerms?.fieldId || '';
     breakMusic.sync(state.activeEventId, field, state.event.source === 'local', c.phase,
@@ -1338,7 +1364,15 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
       if (!window.Capacitor?.isNativePlatform?.()) void unlockCueAudio();
     }
   }, true);
-  window.addEventListener('pagehide', () => breakMusic.clear());
+  window.addEventListener('pagehide', suspendFieldAudio);
+  window.addEventListener('pageshow', restoreFieldAudio);
+  if (window.Capacitor?.isNativePlatform?.()) {
+    void App.addListener('appStateChange', ({isActive}) => {
+      nativeInactive = !isActive;
+      if (isActive) restoreFieldAudio();
+      else suspendFieldAudio();
+    }).catch(() => {});
+  }
     let unmountVenueAudio;
     function venueOperator() {
       if (!state.authenticated || !ndaApproved || state.authMode !== "member" ||
@@ -2574,9 +2608,57 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
       modalBody.innerHTML = "<h2>Event tools</h2>" + eventCodeControl() + timeouts + rules2 + schedule + (!playerController && state.event?.source === "PBN" ? '<button type="button" class="secondary wide" data-action="captain-access">GameTime captain access</button>' : "") + '<div class="button-row"><button type="button" class="secondary" data-route="event-dashboard">Event setup</button><button type="button" class="secondary" data-route="master-schedule">Full schedule</button><button type="button" class="secondary" data-route="standings">Standings</button></div>';
       modal.showModal();
     }
+    function standingsGrid(teams, matches, planned) {
+      const c = state.controller, finals = completedMatches(c);
+      const games = new Map(teams.map(t => [planned ? t.teamId : t.team, []]));
+      const seen = new Set();
+      function add(row) {
+        if (!row || seen.has(row.id) || row.status === "BYE") return;
+        seen.add(row.id);
+        const final = finals[row.id];
+        const live = [c.activeMatch, c.inactiveMatch].find(m => m?.id === row.id && !m.complete &&
+          (m.leftScore || m.rightScore || (m === c.activeMatch && ["POINT_LIVE","GAME_PAUSED","POINT_STOPPED_WAITING_DECISION"].includes(c.phase))));
+        const result = final || live;
+        const left = planned ? row.leftEntryId ?? row.leftTeamId : row.left ?? row.leftTeam;
+        const right = planned ? row.rightEntryId ?? row.rightTeamId : row.right ?? row.rightTeam;
+        const a = planned ? result?.leftEntryId ?? left : result?.leftTeam ?? left;
+        const b = planned ? result?.rightEntryId ?? right : result?.rightTeam ?? right;
+        const valid = result && (!planned || !final || result.complete === true) &&
+          ((a === left && b === right) || (a === right && b === left)) &&
+          [result.leftScore,result.rightScore].every(v => Number.isInteger(Number(v)) && Number(v) >= 0);
+        for (const [id,opponent] of [[left,row.right],[right,row.left]]) {
+          const own = id === a ? result?.leftScore : result?.rightScore;
+          const other = id === a ? result?.rightScore : result?.leftScore;
+          games.get(id)?.push(valid ? {own:Number(own),other:Number(other),opponent,live:!final} : null);
+        }
+      }
+      matches.forEach(add);
+      if (!planned) Object.values(finals).forEach(add);
+      const columns = Array.from({length:Math.max(1,...Array.from(games.values(),list=>list.length))},(_,i)=>i);
+      const rows = teams.map((team,i) => {
+        const list = games.get(planned ? team.teamId : team.team);
+        const done = list.filter(g=>g && !g.live);
+        const wins = planned ? team.matchWins : team.w;
+        const losses = planned ? done.filter(g=>g.own<g.other).length : team.l;
+        const draws = planned ? done.filter(g=>g.own===g.other).length : team.d;
+        const cells = columns.map(n=>{
+          const g = list[n];
+          if (!g) return '<td class="pending">—</td>';
+          const outcome = g.live ? 'Live' : g.own>g.other ? 'Win' : g.own<g.other ? 'Loss' : 'Tie';
+          const score = g.own+'–'+g.other;
+          const label = escapeHtml(outcome+' '+score+(g.opponent?' vs '+g.opponent:''));
+          return '<td class="result-'+outcome+'" title="'+label+'" aria-label="'+label+'">'+score+(g.live?'<small> LIVE</small>':'')+'</td>';
+        }).join('');
+        const extra = planned ? '<td>'+team.pointsScored+'</td><td>'+team.pointsConceded+'</td><td>'+Math.floor(team.activeGameMs/60000)+':'+String(Math.floor(team.activeGameMs/1000%60)).padStart(2,'0')+'</td>' : '<td>'+(team.diff>0?'+':'')+team.diff+'</td>';
+        return '<tr><th scope="row"><span>'+(team.seed||i+1)+'</span>'+escapeHtml(planned?team.name:team.team)+'</th><td><b>'+wins+'–'+losses+'</b>'+(draws?'<small> '+draws+' T</small>':'')+'</td>'+cells+extra+'</tr>';
+      }).join('');
+      return '<div class="fm-results" tabindex="0"><table aria-label="Game scores by team"><thead><tr><th>Team</th><th>W/L</th>'+
+        columns.map(n=>'<th>Game '+(n+1)+'</th>').join('')+(planned?'<th>Scored</th><th>Allowed</th><th>Time</th>':'<th>Diff</th>')+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+    }
     function renderBasicStandings() {
       state.standings = eventStandings(state.teams, state.controller);
-      page(`${topbar("Scores & Standings")}<section class="card"><span class="eyebrow">${escapeHtml(state.event.format || "EVENT")} \xB7 EVENT ID ${escapeHtml(state.activeEventId || state.event.id)}</span><div class="list">${state.standings.length ? state.standings.map((s2, i) => `<div class="list-row"><strong style="width:22px">${i + 1}</strong><div><strong>${escapeHtml(s2.team)}</strong><small>${s2.w} W \xB7 ${s2.l} L</small></div><span class="status ${i < 2 ? "good" : ""}">${s2.diff >= 0 ? "+" : ""}${s2.diff}</span></div>`).join("") : `<div class="empty">No scores have been recorded for this event.</div>`}</div></section>`, "event-dashboard");
+      page(topbar("Scores & Standings")+'<section class="fm-division"><h2>'+escapeHtml(state.event.format || "Event")+'</h2>'+
+        (state.standings.length ? standingsGrid(state.standings,state.schedule,false) : '<p>No scores have been recorded for this event.</p>')+'</section>', "event-dashboard");
     }
     function refreshTournament() {
       const plan = state.tournamentPlan || state.event?.tournamentPlan;
@@ -2608,12 +2690,8 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
     function renderStandings() {
       if (!refreshTournament()) return renderBasicStandings();
       const sections = state.standings.map(group => {
-        const rows = group.teams.map(t => '<div class="list-row"><strong>' + t.seed +
-          '</strong><div><strong>' + escapeHtml(t.name) + '</strong><small>' + t.pointsScored +
-          ' scored · ' + t.pointsConceded + ' conceded · ' + Math.floor(t.activeGameMs / 60000) +
-          'm ' + Math.floor(t.activeGameMs / 1000 % 60) + 's played</small></div><span class="status">' +
-          t.matchWins + ' W</span></div>').join('');
-        return '<section class="card"><h2>' + divisionName(group.divisionId) + '</h2><div class="list">' + rows + '</div></section>';
+        const prelims = state.schedule.filter(m=>m.divisionId===group.divisionId && m.phase==="PRELIM");
+        return '<section class="fm-division"><h2>'+divisionName(group.divisionId)+'</h2>'+standingsGrid(group.teams,prelims,true)+'</section>';
       }).join('');
       page(topbar("Scores & Standings") + '<p class="form-note">Preliminary seeds use wins, points scored, fewest points conceded, then longest active game time.</p>' +
         sections + '<button class="primary wide" data-route="playoffs">Playoffs</button>', "event-dashboard");
@@ -4793,12 +4871,14 @@ import {fieldWelcomeView, bindFieldWelcome} from "./field-welcome.js";
       submitAuthentication(event.target);
     });
     document.addEventListener("visibilitychange", () => {
-      if (!document.hidden) {
+      if (document.hidden) suspendFieldAudio();
+      else {
         if (state.authenticated) {
           void ensureControllerNda().then((ok) => {
             if (ok) {
               staffAuthReady = true;
               render();
+              restoreFieldAudio();
               void refreshRemoteEvents();
             }
           });
